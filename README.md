@@ -1,0 +1,103 @@
+# Ednid Anime
+
+Ednid Anime est un lecteur d'animés local façon Crunchyroll, fait pour la suite Ednid Factory. Tu lui donnes ton dossier d'animés : il les range en séries, saisons et épisodes, récupère les affiches et résumés, et se souvient d'où tu en es.
+
+## Lancer le logiciel
+
+1. Installe [Node.js](https://nodejs.org) (version LTS).
+2. Double-clique sur `lancer.bat`, ou dans un terminal :
+
+```bash
+npm install
+npm start
+```
+
+Pour fabriquer le `.exe` (installateur + version portable) : double-clique sur `construire-exe.bat`, ou `npm run dist`. Le résultat arrive dans `dist/`.
+
+## Ranger ses animés
+
+Chaque sous-dossier de ton dossier d'animés devient un animé :
+
+```
+Animés/
+├─ Frieren/
+│  ├─ Saison 1/      Frieren - 01.mkv, Frieren - 02.mkv…
+│  ├─ Saison 2/
+│  └─ Films/         (Films, OAV, Spéciaux… deviennent des « saisons » à part)
+└─ Spy x Family/     S01E01.mp4, S01E02.mp4, S02E01.mp4…
+```
+
+- Dossiers de saison reconnus : `Saison 1`, `S01`, `Season 2`, `2nd Season`… Sans dossier, la saison est lue dans le nom (`S02E05`).
+- Numéros d'épisode reconnus : `S01E03`, `- 03`, `Ep 03`, `Épisode 3`, `03v2`, ou le dernier nombre du nom (les années et `1080p` sont ignorés).
+- Le dossier choisi peut être celui d'un animé, celui qui contient tes animés, ou un dossier au-dessus (jusqu'à 3 niveaux). Des vidéos en vrac (ex. Téléchargements) sont regroupées par série d'après leur nom (`Toaru_majutsu_no_index_s1_ep1.mp4` → « Toaru majutsu no index »).
+- Dans la fenêtre « Choisir un dossier » de Windows, les vidéos ne s'affichent pas : c'est normal. On peut aussi utiliser « Choisir des épisodes » ou glisser-déposer un dossier ou une vidéo.
+- On peut ajouter plusieurs dossiers (plusieurs disques). Les nouveaux épisodes sont trouvés à chaque démarrage, ou avec *Réglages → Actualiser*.
+- Formats : `.mkv`, `.mp4`, `.webm`, `.mov`. Codecs lisibles : H.264, H.265/HEVC (si la carte graphique le gère), VP9, AV1 ; son AAC, MP3, Opus, FLAC. Le son AC3/DTS n'est pas lisible : le logiciel le signale et propose les autres pistes.
+
+## Fonctions
+
+**Fiches (AniList)**
+- Affiche, bannière, résumé, genres, note, studio, titres japonais et anglais, téléchargés automatiquement d'après le nom du dossier.
+- Titres et miniatures des épisodes quand AniList les connaît. Sinon, une image est tirée de l'épisode.
+- Mauvaise fiche : bouton ⋯ → *Corriger la fiche* pour choisir le bon animé. On peut aussi choisir sa propre affiche ou bannière, ou renommer.
+- Les saisons 2, 3… sont retrouvées en suivant les « suites » sur AniList.
+- Sans internet, tout marche avec les noms de dossiers. Les résumés d'AniList sont en anglais.
+
+**Accueil façon Crunchyroll**
+- Grande bannière qui défile, *Continuer à regarder*, *Ma liste*, *Ajoutés récemment*, *Pas encore commencés*, rangées par genre.
+- Catalogue avec tri et filtre par genre, recherche (titres, genres, studio, titres d'épisodes).
+
+**Reprise**
+- Chaque épisode reprend où tu t'étais arrêté. Un épisode est « vu » à 90 % ou au début du générique de fin.
+- Le bouton principal propose *Commencer*, *Reprendre* ou *Continuer* au bon épisode.
+- Clic droit sur un épisode : marquer vu / non vu, marquer vus jusqu'ici, relire depuis le début.
+
+**Sous-titres**
+- Fichiers `.ass`, `.ssa`, `.srt`, `.vtt` à côté de la vidéo (`Episode 01.srt`, `Episode 01.fr.ass`…) ou dans un dossier `Subs/`.
+- Sous-titres intégrés aux `.mkv` (ASS/SSA, SRT, WebVTT) : extraits une fois puis gardés en cache. Les sous-titres en image (PGS, VobSub) ne sont pas lisibles.
+- Rendu ASS : police, taille, couleurs, contour, ombre, positions des panneaux, fondus. Les effets avancés (karaoké animé, dessins) sont ignorés.
+- Taille réglable, fond noir optionnel, décalage de ± 0,1 s à ± 1 s.
+- Choix automatique : en VO, les sous-titres de ta langue ; en VF, seulement les sous-titres « forcés » (panneaux).
+
+**Audio**
+- Changement de piste dans les `.mkv` multi-audio (VO / VF), avec langue préférée dans les réglages.
+
+**Passer l'opening, épisode suivant**
+- Bouton *Passer l'opening* / *Passer le générique* / *Passer le résumé*, ou passage automatique (réglages).
+- Moments trouvés dans cet ordre : chapitres du `.mkv` (« Opening », « OP », « Ending »…), puis base AniSkip, puis réglage à la main pour l'animé (menu ⚙ du lecteur → *L'opening commence maintenant*).
+- Carte *Épisode suivant* avec compte à rebours 15 s avant la fin, enchaînement automatique.
+
+**Ma liste et stats**
+- *Ma liste* (favoris) et *Historique* par jour.
+- *Mes stats* : temps de visionnage (seulement quand la vidéo tourne vraiment), épisodes terminés, animés les plus regardés, genres, activité sur 7 jours, 30 jours, l'année ou depuis toujours.
+
+**Raccourcis du lecteur**
+
+| Touche | Action |
+|---|---|
+| Espace / K | Lecture / pause |
+| ← / → | −10 s / +10 s (Maj : 30 s) |
+| ↑ / ↓ | Volume |
+| S | Passer l'opening / le générique |
+| N / P | Épisode suivant / précédent |
+| C | Sous-titres oui / non |
+| F ou double-clic | Plein écran |
+| M | Couper le son |
+| 0 à 9 | Aller à 0 %, 10 %… 90 % |
+| Échap | Quitter le plein écran / le lecteur |
+
+## Données
+
+Tout est stocké en local dans `%APPDATA%\Ednid Anime\data` : bibliothèque, progression, stats, réglages, images et sous-titres extraits. Tes fichiers vidéo ne sont jamais modifiés.
+
+## Ednid Factory
+
+Le workflow `.github/workflows/release-ednid-factory.yml` publie `Ednid-Anime-Portable.exe` dans une Release GitHub à chaque tag `v1.0.0`, `v1.0.1`… Le launcher le télécharge depuis :
+
+```
+https://github.com/Hiryonn/Ednid-Anime/releases/latest/download/Ednid-Anime-Portable.exe
+```
+
+## Tests
+
+`npm test` vérifie la reconnaissance des noms d'épisodes, le rangement en saisons et la lecture des sous-titres. `node test/run.js chemin/vers/un.mkv` teste aussi l'extraction sur un vrai fichier.

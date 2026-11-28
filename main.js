@@ -1,0 +1,697 @@
+'use strict';
+const { app, BrowserWindow, ipcMain, dialog, protocol, shell, net } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const fsp = fs.promises;
+const crypto = require('crypto');
+const { Readable } = require('stream');
+const { Worker } = require('worker_threads');
+const episodes = require('./src/episodes');
+const subs = require('./src/subs');
+const online = require('./src/online');
+
+// Pistes audio multiples (VO / VF) dans les .mkv, et HEVC quand la carte graphique le permet
+app.commandLine.appendSwitch('enable-blink-features', 'AudioVideoTracks');
+app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport');
+
+protocol.registerSchemesAsPrivileged([{
+  scheme: 'media',
+  privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true, bypassCSP: true },
+}]);
+
+let win;
+let DATA_DIR, IMG_DIR, THUMB_DIR, SUBS_DIR;
+const store = {
+  library: { animes: [] },
+  progress: {},
+  stats: { daily: {}, anime: {}, total: 0 },
+  lists: { mylist: [] },
+  settings: {
+    roots: [], volume: 0.9, muted: false, autoNext: true, autoSkip: { op: false, ed: false, recap: false },
+    subLang: 'fr', audioLang: 'ja', subSize: 1, subBg: false, onlineMeta: true, speed: 1,
+  },
+};
+const FILES = { library: 'library.json', progress: 'progress.json', stats: 'stats.json', lists: 'lists.json', settings: 'settings.json' };
+
+/* --------------------------------- Stockage --------------------------------- */
+function loadAll() {
+  for (const [key, file] of Object.entries(FILES)) {
+    try {
+      const v = JSON.parse(fs.readFileSync(path.join(DATA_DIR, file), 'utf8'));
+      store[key] = key === 'progress' ? v : { ...store[key], ...v };
+    } catch { /* premier lancement */ }
+  }
+  store.settings.autoSkip = { op: false, ed: false, recap: false, ...(store.settings.autoSkip || {}) };
+}
+const timers = {};
+function writeNow(key) {
+  clearTimeout(timers[key]);
+  delete timers[key];
+  const file = path.join(DATA_DIR, FILES[key]);
+  fs.writeFileSync(file + '.tmp', JSON.stringify(store[key]));
+  fs.renameSync(file + '.tmp', file);
+}
+function save(key) {
+  clearTimeout(timers[key]);
+  timers[key] = setTimeout(() => writeNow(key), 500);
+}
+function flushAll() { for (const key of Object.keys(timers)) writeNow(key); }
+
+const hashId = s => crypto.createHash('sha1').update(path.resolve(s).toLowerCase()).digest('hex').slice(0, 16);
+const animes = () => store.library.animes;
+const animeById = id => animes().find(a => a.id === id);
+function findEpisode(epId) {
+  for (const a of animes()) for (const s of a.seasons) {
+    const i = s.episodes.findIndex(e => e.id === epId);
+    if (i >= 0) return { anime: a, season: s, episode: s.episodes[i], index: i };
+  }
+  return null;
+}
+const send = (ch, ...args) => { if (win && !win.isDestroyed()) win.webContents.send(ch, ...args); };
+
+/* ------------------------- Protocole media:// (lecture + avance) ------------------------- */
+const MIME = {
+  '.mkv': 'video/webm', '.webm': 'video/webm', '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime',
+  '.avi': 'video/x-msvideo', '.ts': 'video/mp2t', '.m2ts': 'video/mp2t',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif',
+};
+const allowedFiles = new Set();
+function rebuildAllowed() {
+  allowedFiles.clear();
+  for (const a of animes()) for (const s of a.seasons) for (const e of s.episodes) allowedFiles.add(path.resolve(e.path).toLowerCase());
+}
+function isAllowed(p) {
+  const n = path.resolve(p);
+  for (const dir of [IMG_DIR, THUMB_DIR]) if (n.startsWith(path.resolve(dir) + path.sep)) return true;
+  return allowedFiles.has(n.toLowerCase());
+}
+function registerMediaProtocol() {
+  protocol.handle('media', async req => {
+    const u = new URL(req.url);
+    const p = decodeURIComponent(u.pathname.slice(1));
+    if (!isAllowed(p)) return new Response('Forbidden', { status: 403 });
+    let st;
+    try { st = await fsp.stat(p); } catch { return new Response('Not found', { status: 404 }); }
+    const size = st.size;
+    const headers = {
+      'Content-Type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream',
+      'Accept-Ranges': 'bytes',
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-cache',
+    };
+    const range = req.headers.get('range');
+    if (range) {
+      const m = /bytes=(\d*)-(\d*)/.exec(range) || [];
+      let start = m[1] ? parseInt(m[1], 10) : 0;
+      let end = m[2] ? parseInt(m[2], 10) : size - 1;
+      if (!m[1] && m[2]) { start = Math.max(0, size - parseInt(m[2], 10)); end = size - 1; }
+      end = Math.min(end, size - 1);
+      if (start >= size || start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+      return new Response(Readable.toWeb(fs.createReadStream(p, { start, end })), {
+        status: 206,
+        headers: { ...headers, 'Content-Length': String(end - start + 1), 'Content-Range': `bytes ${start}-${end}/${size}` },
+      });
+    }
+    return new Response(Readable.toWeb(fs.createReadStream(p)), { status: 200, headers: { ...headers, 'Content-Length': String(size) } });
+  });
+}
+
+/* ----------------------------- Worker d'analyse MKV ----------------------------- */
+let worker = null;
+const pending = new Map();
+let reqId = 0;
+function getWorker() {
+  if (worker) return worker;
+  const file = path.join(__dirname, 'src', 'mkv-worker.js').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
+  worker = new Worker(file);
+  worker.on('message', msg => {
+    const p = pending.get(msg.id);
+    if (!p) return;
+    if ('progress' in msg) { if (p.onProgress) p.onProgress(msg.progress); return; }
+    pending.delete(msg.id);
+    if (msg.error) p.reject(new Error(msg.error)); else p.resolve(msg.result);
+  });
+  worker.on('error', err => { for (const p of pending.values()) p.reject(err); pending.clear(); worker = null; });
+  worker.on('exit', () => { worker = null; });
+  return worker;
+}
+function mkvJob(op, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const id = ++reqId;
+    pending.set(id, { resolve, reject, onProgress });
+    getWorker().postMessage({ id, op, file });
+  });
+}
+const isMkv = p => /\.(mkv|webm|mka)$/i.test(p);
+
+// Infos d'un épisode : durée, chapitres, pistes audio et sous-titres (mkv)
+async function probeEpisode(ep) {
+  let st;
+  try { st = await fsp.stat(ep.path); } catch { return ep; }
+  if (ep.probe && ep.probe.mtime === st.mtimeMs && ep.probe.size === st.size) return ep;
+  const pr = { mtime: st.mtimeMs, size: st.size, duration: 0, chapters: [], audio: [], subtitles: [], video: null };
+  if (isMkv(ep.path)) {
+    try {
+      const info = await mkvJob('probe', ep.path);
+      pr.duration = info.duration;
+      pr.chapters = info.chapters.map(c => ({ start: c.start, end: c.end, title: c.title }));
+      const v = info.tracks.find(t => t.type === 'video');
+      pr.video = v ? v.codec : null;
+      pr.audio = info.tracks.filter(t => t.type === 'audio').map(t => ({ num: t.num, codec: t.codec, lang: t.lang, name: t.name, default: t.default }));
+      pr.subtitles = info.tracks.filter(t => t.type === 'subtitle').map(t => ({ num: t.num, codec: t.codec, lang: t.lang, name: t.name, default: t.default, forced: t.forced }));
+    } catch (err) { pr.error = err.message; }
+  }
+  ep.probe = pr;
+  if (pr.duration) ep.duration = pr.duration;
+  return ep;
+}
+
+/* ------------------------------------ Images ------------------------------------ */
+async function download(url, file) {
+  const res = await online.fetchAny(url, {}, r => r.ok);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length < 200) throw new Error('image vide');
+  await fsp.writeFile(file, buf);
+  return file;
+}
+const extOf = (url, def = '.jpg') => { const m = /\.(jpe?g|png|webp|gif)(?:$|\?)/i.exec(url || ''); return m ? '.' + m[1].toLowerCase() : def; };
+
+/* ---------------------------------- Bibliothèque --------------------------------- */
+function buildAnime(found, old) {
+  const id = hashId(found.key || found.folder);
+  const oldEps = new Map();
+  if (old) for (const s of old.seasons) for (const e of s.episodes) oldEps.set(e.id, e);
+  const oldSeasons = new Map((old ? old.seasons : []).map(s => [s.key, s]));
+  const seasons = found.seasons.map(s => {
+    const key = s.special ? 'x:' + path.basename(s.folder).toLowerCase() : 's' + s.num;
+    const os = oldSeasons.get(key);
+    return {
+      key, num: s.num, name: s.name, special: s.special,
+      anilist: os ? os.anilist : null,
+      episodes: s.episodes.map(e => {
+        const eid = hashId(e.path);
+        const prev = oldEps.get(eid);
+        return {
+          id: eid, path: e.path, number: e.episode, fileTitle: e.title || '',
+          duration: prev ? prev.duration : 0, probe: prev ? prev.probe : null,
+          thumb: prev ? prev.thumb : null, thumbSource: prev ? prev.thumbSource : null,
+          metaTitle: prev ? prev.metaTitle : undefined,
+          addedAt: prev ? prev.addedAt : Date.now(),
+        };
+      }),
+    };
+  });
+  const folderName = path.basename(found.folder);
+  return {
+    id,
+    folder: found.folder,
+    folderName,
+    title: old ? old.title : (found.title || episodes.cleanTitle(folderName)),
+    fileTitle: found.title || null,
+    meta: old ? old.meta : null,
+    anilistId: old ? old.anilistId : null,
+    metaTried: old ? old.metaTried : 0,
+    metaError: old ? old.metaError || null : null,
+    metaRetryAt: old ? old.metaRetryAt || null : null,
+    manualMatch: old ? !!old.manualMatch : false,
+    poster: old ? old.poster : null,
+    banner: old ? old.banner : null,
+    customPoster: old ? !!old.customPoster : false,
+    customBanner: old ? !!old.customBanner : false,
+    skip: old ? old.skip || null : null,
+    addedAt: old ? old.addedAt : Date.now(),
+    seasons,
+  };
+}
+
+let scanning = null;
+async function scanAll() {
+  if (scanning) return scanning;
+  scanning = (async () => {
+    const oldById = new Map(animes().map(a => [a.id, a]));
+    const out = [];
+    const seen = new Set();
+    for (const root of store.settings.roots) {
+      send('scan:progress', { root });
+      for (const found of await episodes.scanRoot(root)) {
+        const a = buildAnime(found, oldById.get(hashId(found.key || found.folder)));
+        if (seen.has(a.id)) continue;
+        seen.add(a.id);
+        out.push(a);
+      }
+    }
+    out.sort((a, b) => a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' }));
+    store.library.animes = out;
+    rebuildAllowed();
+    save('library');
+    return out;
+  })();
+  try { return await scanning; } finally { scanning = null; backgroundWork(); }
+}
+
+/* ------------------------- Travail de fond : fiches + analyses ------------------------- */
+let bgRunning = false;
+async function backgroundWork() {
+  if (bgRunning) return;
+  bgRunning = true;
+  try {
+    // 1. fiches AniList manquantes
+    if (store.settings.onlineMeta) {
+      for (const a of animes().slice()) {
+        if (a.meta || (a.metaRetryAt && Date.now() < a.metaRetryAt) || (a.manualMatch && !a.anilistId)) continue;
+        await fetchMeta(a).catch(err => {
+          a.metaError = err.message;
+          a.metaRetryAt = Date.now() + (err.network ? 10 * 60e3 : 24 * 3600e3);
+          logLine(`AniList « ${a.title} » : ${err.message}`);
+        });
+        save('library');
+        send('anime:updated', a);
+      }
+    }
+    // 2. analyse des épisodes (durée, chapitres, pistes)
+    for (const a of animes().slice()) {
+      let changed = false;
+      for (const s of a.seasons) for (const e of s.episodes) {
+        const before = e.probe;
+        await probeEpisode(e);
+        if (e.probe !== before) changed = true;
+      }
+      if (changed) { save('library'); send('anime:updated', a); }
+    }
+  } finally { bgRunning = false; }
+}
+
+async function applyMeta(a, media) {
+  const m = online.summarize(media);
+  a.meta = m;
+  a.anilistId = m.id;
+  a.title = m.title || a.title;
+  a.metaTried = Date.now();
+  a.metaError = null;
+  a.metaRetryAt = null;
+  const imgFail = err => { logLine(`Image de « ${a.title} » : ${err.message}`); a.metaError = `Fiche trouvée, mais les images n'ont pas pu être téléchargées : ${err.message}`; };
+  if (!a.customPoster && m.posterUrl) {
+    a.poster = await download(m.posterUrl, path.join(IMG_DIR, `${a.id}-poster${extOf(m.posterUrl)}`)).catch(err => { imgFail(err); return a.poster; });
+  }
+  if (!a.customBanner && m.bannerUrl) {
+    a.banner = await download(m.bannerUrl, path.join(IMG_DIR, `${a.id}-banner${extOf(m.bannerUrl)}`)).catch(err => { imgFail(err); return a.banner; });
+  }
+  // fiches de chaque saison (pour les titres d'épisodes, miniatures et AniSkip)
+  for (const s of a.seasons) {
+    if (s.special) continue;
+    let sm = null;
+    try { sm = s.num <= 1 ? media : await online.findSeason(media, s.num); } catch { sm = null; }
+    s.anilist = sm ? { id: sm.id, idMal: sm.idMal || null, episodes: sm.episodes || null, title: sm.title.userPreferred || sm.title.romaji, episodesInfo: online.summarize(sm).episodesInfo } : null;
+    await applySeasonEpisodes(a, s);
+  }
+}
+
+async function applySeasonEpisodes(a, s) {
+  const info = (s.anilist && s.anilist.episodesInfo) || {};
+  const nums = s.episodes.map(e => e.number);
+  const offset = nums.length ? Math.min(...nums) - 1 : 0;
+  for (const e of s.episodes) {
+    const i = info[e.number] || info[e.number - offset];
+    if (i && i.title) e.metaTitle = i.title;
+    if (i && i.thumbnail && (!e.thumb || e.thumbSource === 'frame')) {
+      e.thumb = await download(i.thumbnail, path.join(THUMB_DIR, `${e.id}-cr${extOf(i.thumbnail)}`)).catch(() => e.thumb);
+      if (e.thumb && e.thumb.includes('-cr')) e.thumbSource = 'anilist';
+    }
+  }
+}
+
+async function fetchMeta(a) {
+  a.metaTried = Date.now();
+  const media = await online.findAnime(a.title || a.folderName);
+  if (!media) {
+    a.metaError = `Aucun animé trouvé sur AniList pour « ${a.title || a.folderName} »`;
+    a.metaRetryAt = Date.now() + 24 * 3600e3;
+    logLine(a.metaError);
+    return;
+  }
+  await applyMeta(a, media);
+}
+
+// petit journal des erreurs : data/journal.txt
+function logLine(text) {
+  try {
+    const file = path.join(DATA_DIR, 'journal.txt');
+    try { if (fs.statSync(file).size > 512 * 1024) fs.renameSync(file, file + '.old'); } catch { /* pas encore de journal */ }
+    fs.appendFileSync(file, `${new Date().toISOString()}  ${text}\n`);
+  } catch { /* tant pis */ }
+}
+
+/* ------------------------------ Moments à passer ------------------------------ */
+const CH_RULES = [
+  ['op', /^(?:op\b|opening|intro\b|ncop|ouverture|g[ée]n[ée]rique(?: d'ouverture| de d[ée]but)?$|オープニング)/i],
+  ['ed', /^(?:ed\b|ending|outro|credits?|nced|g[ée]n[ée]rique de fin|fin$|エンディング)/i],
+  ['recap', /(?:recap|r[ée]sum[ée]|previously|pr[ée]c[ée]demment)/i],
+  ['preview', /(?:preview|next episode|aper[çc]u|prochain [ée]pisode|bande.annonce|予告)/i],
+];
+function skipsFromChapters(chapters, duration) {
+  const out = [];
+  chapters.forEach((c, i) => {
+    const rule = CH_RULES.find(([, re]) => re.test((c.title || '').trim()));
+    if (!rule) return;
+    const end = chapters[i + 1] ? chapters[i + 1].start : (c.end || duration);
+    if (end && end - c.start > 3) out.push({ type: rule[0], start: c.start, end, source: 'chapitres' });
+  });
+  return out;
+}
+const skipCache = new Map();
+async function getSkips(epId, duration) {
+  const f = findEpisode(epId);
+  if (!f) return [];
+  const { anime, season, episode } = f;
+  await probeEpisode(episode).catch(() => {});
+  const dur = duration || episode.duration || 0;
+  let list = skipsFromChapters((episode.probe && episode.probe.chapters) || [], dur);
+  if (!list.length && season.anilist && season.anilist.idMal && store.settings.onlineMeta) {
+    const nums = season.episodes.map(e => e.number);
+    const offset = (season.anilist.episodes && Math.max(...nums) > season.anilist.episodes) ? Math.min(...nums) - 1 : 0;
+    const key = `${season.anilist.idMal}:${episode.number - offset}:${Math.round(dur)}`;
+    if (!skipCache.has(key)) skipCache.set(key, online.skipTimes(season.anilist.idMal, episode.number - offset, dur).catch(() => []));
+    list = await skipCache.get(key);
+  }
+  if (!list.some(s => s.type === 'op') && anime.skip && anime.skip.opLen > 0 && anime.skip.opStart != null) {
+    list.push({ type: 'op', start: anime.skip.opStart, end: anime.skip.opStart + anime.skip.opLen, source: 'manuel' });
+  }
+  return list.sort((a, b) => a.start - b.start);
+}
+
+/* --------------------------------- Sous-titres --------------------------------- */
+const LANG_NAMES = { fre: 'Français', fra: 'Français', fr: 'Français', eng: 'Anglais', en: 'Anglais', jpn: 'Japonais', ja: 'Japonais', spa: 'Espagnol', es: 'Espagnol', ger: 'Allemand', deu: 'Allemand', de: 'Allemand', ita: 'Italien', it: 'Italien', por: 'Portugais', pt: 'Portugais', ara: 'Arabe', ar: 'Arabe', rus: 'Russe', ru: 'Russe', chi: 'Chinois', zho: 'Chinois', kor: 'Coréen' };
+const shortLang = l => { const s = String(l || '').toLowerCase().split('-')[0]; return ({ fre: 'fr', fra: 'fr', eng: 'en', jpn: 'ja', spa: 'es', ger: 'de', deu: 'de', ita: 'it', por: 'pt' })[s] || s; };
+const langName = l => LANG_NAMES[String(l || '').toLowerCase().split('-')[0]] || '';
+
+async function listSubs(epId) {
+  const f = findEpisode(epId);
+  if (!f) return [];
+  const ep = f.episode;
+  await probeEpisode(ep).catch(() => {});
+  const out = [];
+  for (const s of await episodes.sidecarSubs(ep.path)) {
+    out.push({ key: 'file:' + s.path, label: s.lang ? `${langName(s.lang) || s.lang}${s.label && s.label.toLowerCase() !== s.lang ? ' — ' + s.label : ''}` : s.label, lang: s.lang, source: 'fichier', supported: true });
+  }
+  for (const t of (ep.probe && ep.probe.subtitles) || []) {
+    const ok = /^(?:S_TEXT\/(?:ASS|SSA|UTF8|WEBVTT)|S_ASS|S_SSA)$/.test(t.codec);
+    const ln = langName(t.lang);
+    out.push({
+      key: 'mkv:' + t.num,
+      label: [t.name, ln && !(t.name || '').toLowerCase().includes(ln.toLowerCase()) ? ln : ''].filter(Boolean).join(' — ') || `Piste ${t.num}`,
+      lang: shortLang(t.lang), default: t.default, forced: t.forced, source: 'intégré', supported: ok,
+      note: ok ? '' : (/PGS/.test(t.codec) ? 'image (PGS) : non lisible' : /VOBSUB/.test(t.codec) ? 'image (VobSub) : non lisible' : 'format non lisible'),
+    });
+  }
+  return out;
+}
+
+const extractJobs = new Map();
+async function embeddedSubs(ep) {
+  const st = await fsp.stat(ep.path);
+  const cache = path.join(SUBS_DIR, ep.id + '.json');
+  try {
+    const c = JSON.parse(await fsp.readFile(cache, 'utf8'));
+    if (c.mtime === st.mtimeMs && c.size === st.size) return c;
+  } catch { /* pas encore extrait */ }
+  if (!extractJobs.has(ep.id)) {
+    extractJobs.set(ep.id, (async () => {
+      const r = await mkvJob('subs', ep.path, p => send('subs:progress', { epId: ep.id, progress: p }));
+      const c = { mtime: st.mtimeMs, size: st.size, tracks: r.tracks.map(t => ({ num: t.num, format: t.format, text: t.text })) };
+      await fsp.writeFile(cache, JSON.stringify(c));
+      return c;
+    })().finally(() => extractJobs.delete(ep.id)));
+  }
+  return extractJobs.get(ep.id);
+}
+
+async function loadSub(epId, key) {
+  const f = findEpisode(epId);
+  if (!f) throw new Error('épisode introuvable');
+  if (key.startsWith('file:')) {
+    const p = key.slice(5);
+    const list = await episodes.sidecarSubs(f.episode.path);
+    if (!list.some(s => path.resolve(s.path) === path.resolve(p))) throw new Error('fichier non autorisé');
+    const text = subs.decodeText(await fsp.readFile(p));
+    return subs.parseSubtitle(text, path.extname(p).slice(1));
+  }
+  if (key.startsWith('mkv:')) {
+    const num = parseInt(key.slice(4), 10);
+    const c = await embeddedSubs(f.episode);
+    const t = c.tracks.find(x => x.num === num);
+    if (!t) throw new Error('piste introuvable');
+    return subs.parseSubtitle(t.text, t.format);
+  }
+  throw new Error('sous-titre inconnu');
+}
+
+/* ------------------------------------ IPC ------------------------------------ */
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+function registerIpc() {
+  ipcMain.handle('state:get', () => ({
+    animes: animes(), progress: store.progress, stats: store.stats, lists: store.lists, settings: store.settings,
+    version: app.getVersion(),
+  }));
+
+  // ajoute des dossiers (ou le dossier de vidéos choisies) et dit combien d'animés ont été trouvés dedans
+  async function addRoots(paths) {
+    const added = [];
+    for (let p of paths || []) {
+      let st;
+      try { st = await fsp.stat(p); } catch { continue; }
+      if (st.isFile()) { if (!episodes.isVideo(p)) continue; p = path.dirname(p); }
+      else if (!st.isDirectory()) continue;
+      if (!store.settings.roots.some(x => path.resolve(x) === path.resolve(p))) store.settings.roots.push(p);
+      if (!added.includes(p)) added.push(p);
+    }
+    save('settings');
+    const list = await scanAll();
+    const inRoot = (a, r) => { const rel = path.relative(path.resolve(r), path.resolve(a.folder)); return !rel.startsWith('..') && !path.isAbsolute(rel); };
+    return { settings: store.settings, animes: list, added: added.map(r => ({ root: r, count: list.filter(a => inRoot(a, r)).length })) };
+  }
+  ipcMain.handle('roots:add', async () => {
+    const r = await dialog.showOpenDialog(win, {
+      title: "Choisis le dossier de tes animés (les vidéos n'apparaissent pas dans cette fenêtre, c'est normal)",
+      buttonLabel: 'Choisir ce dossier',
+      properties: ['openDirectory', 'multiSelections'],
+    });
+    if (r.canceled || !r.filePaths.length) return null;
+    return addRoots(r.filePaths);
+  });
+  ipcMain.handle('roots:addFiles', async () => {
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Choisis un ou plusieurs épisodes : leur dossier sera ajouté',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Vidéos', extensions: episodes.VIDEO_EXT.map(e => e.slice(1)) }],
+    });
+    if (r.canceled || !r.filePaths.length) return null;
+    return addRoots(r.filePaths);
+  });
+  ipcMain.handle('roots:addPaths', (_e, paths) => addRoots(paths));
+  ipcMain.handle('roots:remove', async (_e, p) => {
+    store.settings.roots = store.settings.roots.filter(x => x !== p);
+    save('settings');
+    return { settings: store.settings, animes: await scanAll() };
+  });
+  ipcMain.handle('library:rescan', async () => ({ animes: await scanAll() }));
+
+  ipcMain.handle('settings:set', (_e, patch) => {
+    if (patch && typeof patch === 'object') {
+      for (const k of ['volume', 'muted', 'autoNext', 'autoSkip', 'subLang', 'audioLang', 'subSize', 'subBg', 'onlineMeta', 'speed', 'pseudo']) if (k in patch) store.settings[k] = patch[k];
+    }
+    save('settings');
+    if (patch && patch.onlineMeta) backgroundWork();
+    return store.settings;
+  });
+
+  ipcMain.handle('progress:set', (_e, epId, pos, dur, watched) => {
+    if (!findEpisode(epId)) return null;
+    const p = store.progress[epId] || {};
+    p.pos = Math.max(0, +pos || 0);
+    if (dur) p.dur = +dur;
+    if (watched != null) p.watched = !!watched;
+    p.at = Date.now();
+    store.progress[epId] = p;
+    save('progress');
+    return p;
+  });
+  ipcMain.handle('progress:mark', (_e, ids, watched) => {
+    for (const id of ids || []) {
+      if (!findEpisode(id)) continue;
+      const p = store.progress[id] || {};
+      p.watched = !!watched;
+      p.pos = 0;
+      p.at = Date.now();
+      store.progress[id] = p;
+    }
+    save('progress');
+    return store.progress;
+  });
+
+  ipcMain.handle('stats:add', (_e, animeId, seconds) => {
+    const s = Math.max(0, Math.min(120, +seconds || 0));
+    if (!s || !animeById(animeId)) return;
+    const d = today();
+    const st = store.stats;
+    st.daily[d] = st.daily[d] || {};
+    st.daily[d][animeId] = (st.daily[d][animeId] || 0) + s;
+    st.anime[animeId] = (st.anime[animeId] || 0) + s;
+    st.total = (st.total || 0) + s;
+    save('stats');
+  });
+
+  ipcMain.handle('list:toggle', (_e, animeId) => {
+    const l = store.lists.mylist;
+    const i = l.indexOf(animeId);
+    if (i >= 0) l.splice(i, 1); else l.unshift(animeId);
+    save('lists');
+    return store.lists;
+  });
+
+  ipcMain.handle('episode:skips', (_e, epId, dur) => getSkips(epId, dur));
+  ipcMain.handle('episode:subs', (_e, epId) => listSubs(epId));
+  ipcMain.handle('episode:loadSub', (_e, epId, key) => loadSub(epId, key));
+  ipcMain.handle('episode:info', async (_e, epId) => {
+    const f = findEpisode(epId);
+    if (!f) return null;
+    await probeEpisode(f.episode).catch(() => {});
+    save('library');
+    return f.episode;
+  });
+  // prépare l'épisode suivant pendant qu'on regarde
+  ipcMain.handle('episode:prefetch', async (_e, epId) => {
+    const f = findEpisode(epId);
+    if (!f) return;
+    await probeEpisode(f.episode).catch(() => {});
+    if (isMkv(f.episode.path) && (f.episode.probe.subtitles || []).length) embeddedSubs(f.episode).catch(() => {});
+  });
+  ipcMain.handle('episode:reveal', (_e, epId) => { const f = findEpisode(epId); if (f) shell.showItemInFolder(f.episode.path); });
+  ipcMain.handle('anime:reveal', (_e, id) => { const a = animeById(id); if (a) shell.openPath(a.folder); });
+
+  ipcMain.handle('thumb:save', async (_e, epId, dataUrl) => {
+    const f = findEpisode(epId);
+    const m = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(dataUrl || '');
+    if (!f || !m || f.episode.thumbSource === 'anilist') return f ? f.episode : null;
+    const file = path.join(THUMB_DIR, `${epId}-frame.${m[1] === 'jpeg' ? 'jpg' : m[1]}`);
+    await fsp.writeFile(file, Buffer.from(m[2], 'base64'));
+    f.episode.thumb = file;
+    f.episode.thumbSource = 'frame';
+    save('library');
+    return f.episode;
+  });
+  ipcMain.handle('episode:duration', (_e, epId, dur) => {
+    const f = findEpisode(epId);
+    if (f && dur > 0 && !f.episode.duration) { f.episode.duration = dur; save('library'); }
+  });
+
+  ipcMain.handle('meta:search', async (_e, q) => (await online.search(String(q || '').slice(0, 120), 12)).map(m => {
+    const s = online.summarize(m);
+    return { id: s.id, title: s.title, titleEnglish: s.titleEnglish, titleNative: s.titleNative, year: s.year, format: s.format, episodes: s.episodes, posterUrl: s.posterUrl };
+  }));
+  ipcMain.handle('meta:set', async (_e, animeId, anilistId) => {
+    const a = animeById(animeId);
+    if (!a) return null;
+    if (!anilistId) {
+      a.meta = null; a.anilistId = null; a.manualMatch = true; a.metaTried = Date.now(); a.title = a.fileTitle || episodes.cleanTitle(a.folderName);
+      if (!a.customPoster) a.poster = null;
+      if (!a.customBanner) a.banner = null;
+      for (const s of a.seasons) { s.anilist = null; for (const e of s.episodes) { delete e.metaTitle; if (e.thumbSource === 'anilist') { e.thumb = null; e.thumbSource = null; } } }
+    } else {
+      const media = await online.byId(anilistId);
+      a.manualMatch = true;
+      await applyMeta(a, media);
+    }
+    save('library');
+    return a;
+  });
+  ipcMain.handle('meta:refresh', async (_e, animeId) => {
+    const a = animeById(animeId);
+    if (!a) return null;
+    try {
+      if (a.anilistId) await applyMeta(a, await online.byId(a.anilistId));
+      else await fetchMeta(a);
+    } catch (err) {
+      a.metaError = err.message;
+      logLine(`AniList « ${a.title} » : ${err.message}`);
+    }
+    save('library');
+    return a;
+  });
+  ipcMain.handle('anime:rename', (_e, animeId, title) => {
+    const a = animeById(animeId);
+    if (!a) return null;
+    a.title = String(title || '').trim().slice(0, 200) || a.title;
+    save('library');
+    return a;
+  });
+  ipcMain.handle('anime:image', async (_e, animeId, kind) => {
+    const a = animeById(animeId);
+    if (!a || !['poster', 'banner'].includes(kind)) return null;
+    const r = await dialog.showOpenDialog(win, {
+      title: kind === 'poster' ? "Choisis l'affiche" : 'Choisis la bannière',
+      properties: ['openFile'], filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const src = r.filePaths[0];
+    const dest = path.join(IMG_DIR, `${a.id}-${kind}-perso-${Date.now().toString(36)}${path.extname(src).toLowerCase()}`);
+    await fsp.copyFile(src, dest);
+    a[kind] = dest;
+    a[kind === 'poster' ? 'customPoster' : 'customBanner'] = true;
+    save('library');
+    return a;
+  });
+  ipcMain.handle('anime:skip', (_e, animeId, skip) => {
+    const a = animeById(animeId);
+    if (!a) return null;
+    a.skip = skip && skip.opLen > 0 ? { opStart: Math.max(0, +skip.opStart || 0), opLen: Math.min(600, +skip.opLen) } : null;
+    save('library');
+    return a;
+  });
+
+  ipcMain.handle('stats:reset', () => { store.stats = { daily: {}, anime: {}, total: 0 }; save('stats'); return store.stats; });
+}
+
+/* ------------------------------------ Fenêtre ------------------------------------ */
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1360,
+    height: 840,
+    minWidth: 1000,
+    minHeight: 640,
+    backgroundColor: '#000000',
+    title: 'Ednid Anime',
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\/(?:anilist\.co|myanimelist\.net)\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+
+app.whenReady().then(async () => {
+  if (process.platform === 'win32') app.setAppUserModelId('com.ednidfactory.anime');
+  online.setFetch((...a) => net.fetch(...a), typeof fetch === 'function' ? (...a) => fetch(...a) : null);
+  DATA_DIR = path.join(app.getPath('userData'), 'data');
+  IMG_DIR = path.join(DATA_DIR, 'images');
+  THUMB_DIR = path.join(DATA_DIR, 'miniatures');
+  SUBS_DIR = path.join(DATA_DIR, 'sous-titres');
+  for (const d of [IMG_DIR, THUMB_DIR, SUBS_DIR]) fs.mkdirSync(d, { recursive: true });
+  loadAll();
+  rebuildAllowed();
+  registerMediaProtocol();
+  registerIpc();
+  createWindow();
+  // on relit les dossiers au démarrage (nouveaux épisodes téléchargés entre-temps)
+  win.webContents.once('did-finish-load', () => {
+    scanAll().then(list => send('library:replaced', list)).catch(err => console.error('Scan :', err));
+  });
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+});
+
+app.on('before-quit', flushAll);
+app.on('window-all-closed', () => { flushAll(); if (process.platform !== 'darwin') app.quit(); });

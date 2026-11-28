@@ -1,0 +1,46 @@
+'use strict';
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+const call = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
+const on = (ch, fn) => { const h = (_e, ...a) => fn(...a); ipcRenderer.on(ch, h); return () => ipcRenderer.removeListener(ch, h); };
+
+contextBridge.exposeInMainWorld('api', {
+  fileUrl: p => 'media://local/' + encodeURIComponent(p),
+  pathForFile: f => { try { return webUtils.getPathForFile(f); } catch { return null; } },
+
+  getState: () => call('state:get'),
+  addRoot: () => call('roots:add'),
+  addRootPaths: paths => call('roots:addPaths', paths),
+  addRootFiles: () => call('roots:addFiles'),
+  removeRoot: p => call('roots:remove', p),
+  rescan: () => call('library:rescan'),
+  setSettings: patch => call('settings:set', patch),
+
+  setProgress: (epId, pos, dur, watched) => call('progress:set', epId, pos, dur, watched),
+  markWatched: (ids, watched) => call('progress:mark', ids, watched),
+  addStats: (animeId, seconds) => call('stats:add', animeId, seconds),
+  resetStats: () => call('stats:reset'),
+  toggleList: animeId => call('list:toggle', animeId),
+
+  episodeInfo: epId => call('episode:info', epId),
+  skips: (epId, dur) => call('episode:skips', epId, dur),
+  listSubs: epId => call('episode:subs', epId),
+  loadSub: (epId, key) => call('episode:loadSub', epId, key),
+  prefetch: epId => call('episode:prefetch', epId),
+  revealEpisode: epId => call('episode:reveal', epId),
+  revealAnime: id => call('anime:reveal', id),
+  saveThumb: (epId, dataUrl) => call('thumb:save', epId, dataUrl),
+  setDuration: (epId, dur) => call('episode:duration', epId, dur),
+
+  searchMeta: q => call('meta:search', q),
+  setMeta: (animeId, anilistId) => call('meta:set', animeId, anilistId),
+  refreshMeta: animeId => call('meta:refresh', animeId),
+  renameAnime: (animeId, title) => call('anime:rename', animeId, title),
+  chooseImage: (animeId, kind) => call('anime:image', animeId, kind),
+  setSkip: (animeId, skip) => call('anime:skip', animeId, skip),
+
+  onAnimeUpdated: fn => on('anime:updated', fn),
+  onLibraryReplaced: fn => on('library:replaced', fn),
+  onScanProgress: fn => on('scan:progress', fn),
+  onSubsProgress: fn => on('subs:progress', fn),
+});
