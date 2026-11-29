@@ -1,7 +1,7 @@
 {
   "name": "ednid-anime",
   "productName": "Ednid Anime",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Lecteur d'animés local façon Crunchyroll : fiches AniList, reprise, sous-titres, passer l'opening, épisode suivant, stats.",
   "main": "main.js",
   "author": "Ednid Factory",
