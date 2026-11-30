@@ -92,7 +92,7 @@ Tout est stocké en local dans `%APPDATA%\Ednid Anime\data` : bibliothèque, pro
 
 ## Ednid Factory
 
-Le workflow `.github/workflows/release.yml` (modèle commun d'Ednid Factory) publie `Ednid-Anime-win.zip` dans la Release à chaque tag `v1.0.4`, `v1.0.5`… Le tag doit correspondre à la version de `package.json`, sinon la publication s'arrête. Le résumé de l'action donne les lignes à mettre dans le catalogue du launcher.
+Le workflow `.github/workflows/release.yml` (modèle commun d'Ednid Factory) publie `Ednid-Anime-win.zip` dans la Release à chaque tag `v1.0.4`, `v1.0.5`… Le tag doit correspondre à la version de `package.json`, sinon la publication s'arrête. Le plus simple : double-clique sur `publier-logiciel.bat`, qui fait tout, y compris la mise à jour du catalogue du launcher (le dossier `ednid-factory` doit être à côté de celui-ci).
 
 ## Tests
 
