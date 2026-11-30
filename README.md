@@ -94,6 +94,10 @@ Tout est stocké en local dans `%APPDATA%\Ednid Anime\data` : bibliothèque, pro
 
 Le workflow `.github/workflows/release.yml` (modèle commun d'Ednid Factory) publie `Ednid-Anime-win.zip` dans la Release à chaque tag `v1.0.4`, `v1.0.5`… Le tag doit correspondre à la version de `package.json`, sinon la publication s'arrête. Le plus simple : double-clique sur `publier-logiciel.bat`, qui fait tout, y compris la mise à jour du catalogue du launcher (le dossier `ednid-factory` doit être à côté de celui-ci).
 
+### Relié au launcher
+
+Lancé depuis le launcher (code dans `src/ednid-link.js` et `renderer/ednid-ui.js`) : ton compte Ednid s'affiche en haut à droite, le thème et la couleur d'accent suivent *Paramètres → Apparence* du launcher, tes amis voient « Regarde *Frieren S1 É4* », l'animé en cours apparaît dans « Reprendre » sur l'accueil du launcher (un clic reprend là où tu t'étais arrêté), et les épisodes et animés terminés comptent pour les succès Ednid (« 10 animés terminés »). Le logiciel n'ouvre plus qu'une seule fenêtre à la fois. Sans launcher, rien ne change.
+
 ## Tests
 
 `npm test` vérifie la reconnaissance des noms d'épisodes, le rangement en saisons et la lecture des sous-titres. `node test/run.js chemin/vers/un.mkv` teste aussi l'extraction sur un vrai fichier.

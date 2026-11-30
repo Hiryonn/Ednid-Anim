@@ -870,6 +870,31 @@ const App = {
     S.stats.anime[animeId] = (S.stats.anime[animeId] || 0) + s;
     S.stats.total = (S.stats.total || 0) + s;
   },
+  // Launcher Ednid Factory : « Regarde Frieren S1 É4 » chez les amis, et carte « Reprendre »
+  ednidEpisode(f) {
+    if (!window.ednid) return;
+    window.ednid.presence({ details: `Regarde ${f.anime.title} ${epCode(f.season, f.ep)}`, state: epTitle(f.ep), startedAt: Date.now() });
+    window.ednid.resume({
+      title: f.anime.title,
+      subtitle: `${epCode(f.season, f.ep)} · ${epTitle(f.ep)}`,
+      imagePath: f.anime.poster || f.ep.thumb || null,
+      resume: `anime:${f.anime.id}`,
+    });
+  },
+  // Un épisode vient d'être vu en entier : compteurs pour les succès (« 10 animés terminés »)
+  ednidWatched(f) {
+    if (!window.ednid || !f) return;
+    window.ednid.stat('anime_episodes_completed', 1);
+    const others = flatEps(f.anime).filter(x => x.ep.id !== f.ep.id);
+    if (others.every(x => isWatched(x.ep))) window.ednid.stat('anime_series_completed', 1);
+  },
+  ednidOpen(token) {
+    const m = /^anime:(.+)$/.exec(token || '');
+    if (!m) return;
+    if (!animeById(m[1])) return toast('Cet animé n’est plus dans ta bibliothèque.');
+    if (Player.ep) Player.close();
+    playAnime(m[1]); // reprend là où tu t'étais arrêté (ou l'épisode suivant)
+  },
   onPlayerClosed(animeId) {
     if (animeId && route.name !== 'anime' && route.name !== 'home' && route.name !== 'mylist') { /* rien */ }
     render(false);
@@ -893,4 +918,11 @@ const App = {
     softRender();
   });
   api.onLibraryReplaced(list => { S.animes = list; softRender(); });
+  // Launcher Ednid Factory : thème commun, compte, « Reprendre »
+  if (window.ednid && window.EdnidUI) {
+    EdnidUI.init({ accentVars: ['--accent', '--accent2'], accountEl: document.getElementById('ednidAccount') });
+    window.ednid.on('resume-open', t => App.ednidOpen(t));
+    const tok = await window.ednid.takeResume();
+    if (tok) App.ednidOpen(tok);
+  }
 })();

@@ -1,5 +1,7 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, protocol, shell, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, shell, net, nativeImage } = require('electron');
+const ednidLink = require('./src/ednid-link'); // compte, thème, présence, « Reprendre » (launcher Ednid Factory)
+let ednid = null;
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
@@ -660,7 +662,7 @@ function createWindow() {
     height: 840,
     minWidth: 1000,
     minHeight: 640,
-    backgroundColor: '#000000',
+    backgroundColor: process.env.EDNID_THEME === 'light' ? '#f4f4f6' : '#000000',
     title: 'Ednid Anime',
     autoHideMenuBar: true,
     icon: path.join(__dirname, 'assets', 'icon.png'),
@@ -673,7 +675,18 @@ function createWindow() {
   });
 }
 
+// Une seule fenêtre : un deuxième lancement (ex. « Reprendre » depuis le launcher) revient dans la première
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+app.on('second-instance', (_e, argv) => {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.focus();
+  if (ednid) ednid.handleArgv(argv);
+});
+
 app.whenReady().then(async () => {
+  if (!gotLock) return;
   if (process.platform === 'win32') app.setAppUserModelId('com.ednidfactory.anime');
   online.setFetch((...a) => net.fetch(...a), typeof fetch === 'function' ? (...a) => fetch(...a) : null);
   DATA_DIR = path.join(app.getPath('userData'), 'data');
@@ -685,6 +698,7 @@ app.whenReady().then(async () => {
   rebuildAllowed();
   registerMediaProtocol();
   registerIpc();
+  ednid = ednidLink.bindElectron({ ipcMain, getWindow: () => win, nativeImage });
   createWindow();
   // on relit les dossiers au démarrage (nouveaux épisodes téléchargés entre-temps)
   win.webContents.once('did-finish-load', () => {

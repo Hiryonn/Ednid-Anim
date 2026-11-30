@@ -4,6 +4,20 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const call = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
 const on = (ch, fn) => { const h = (_e, ...a) => fn(...a); ipcRenderer.on(ch, h); return () => ipcRenderer.removeListener(ch, h); };
 
+// Launcher Ednid Factory : compte, thème, présence, « Reprendre », compteurs (src/ednid-link.js)
+contextBridge.exposeInMainWorld('ednid', {
+  prefs: () => call('ednid:prefs'),
+  account: () => call('ednid:account'),
+  presence: a => call('ednid:presence', a || null),
+  resume: r => call('ednid:resume', r || null),
+  stat: (key, amount) => call('ednid:stat', key, amount),
+  takeResume: () => call('ednid:take-resume'),
+  on: (ch, cb) => {
+    if (!['prefs', 'account', 'resume-open'].includes(ch)) return;
+    ipcRenderer.on('ednid:' + ch, (_e, d) => cb(d));
+  },
+});
+
 contextBridge.exposeInMainWorld('api', {
   fileUrl: p => 'media://local/' + encodeURIComponent(p),
   pathForFile: f => { try { return webUtils.getPathForFile(f); } catch { return null; } },

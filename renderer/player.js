@@ -92,6 +92,7 @@ const Player = {
     document.getElementById('pAnime').textContent = f.anime.title;
     document.getElementById('pEp').textContent = `${epCode(f.season, f.ep)} — ${epTitle(f.ep)}`;
     document.title = `${f.anime.title} · ${epCode(f.season, f.ep)} — Ednid Anime`;
+    App.ednidEpisode(f);
     document.getElementById('pNext').disabled = !nextEpisode(epId);
     document.getElementById('pMarks').innerHTML = '';
 
@@ -160,6 +161,7 @@ const Player = {
     document.title = 'Ednid Anime';
     const animeId = this.ctx && this.ctx.anime.id;
     this.ep = null; this.ctx = null;
+    if (window.ednid) window.ednid.presence(null);
     App.onPlayerClosed(animeId);
   },
 
@@ -200,6 +202,7 @@ const Player = {
     if (!d || !isFinite(d)) return;
     this.lastSave = Date.now();
     const w = watched === true ? true : this.markedWatched;
+    if (w && !(S.progress[this.ep.id] && S.progress[this.ep.id].watched)) App.ednidWatched(this.ctx); // épisode terminé (succès Ednid)
     const pos = this.hasEnded ? 0 : v.currentTime;
     const p = { ...(S.progress[this.ep.id] || {}), pos, dur: d, watched: w, at: Date.now() };
     S.progress[this.ep.id] = p;
@@ -207,6 +210,7 @@ const Player = {
   },
   flushStats() {
     if (this.watchAcc > 0.5 && this.ctx) api.addStats(this.ctx.anime.id, this.watchAcc);
+    if (this.watchAcc >= 1 && window.ednid) window.ednid.stat('anime_seconds', Math.round(this.watchAcc));
     if (this.ctx) App.addLocalStats(this.ctx.anime.id, this.watchAcc);
     this.watchAcc = 0;
   },
