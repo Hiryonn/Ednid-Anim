@@ -408,3 +408,11 @@ html[data-theme="light"] .hero, html[data-theme="light"] .series-hero, html[data
 .ednid-name { color: var(--text); font-weight: 600; max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html[data-theme="light"] .hero::after, html[data-theme="light"] .hero-slide::after { background: linear-gradient(90deg, rgba(0,0,0,.88) 0%, rgba(0,0,0,.62) 34%, rgba(0,0,0,.05) 70%), linear-gradient(0deg, var(--bg) 0%, rgba(0,0,0,0) 22%); }
 html[data-theme="light"] .series-hero::after { background: linear-gradient(90deg, rgba(0,0,0,.92) 0%, rgba(0,0,0,.7) 40%, rgba(0,0,0,.25) 100%), linear-gradient(0deg, var(--bg) 0%, rgba(0,0,0,0) 40%); }
+
+/* Regarder ensemble (together.js) */
+.together-chip { margin-left: auto; display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; background: rgba(0,0,0,.55); border: 1px solid var(--accent); color: #fff; font-size: 13px; font-weight: 600; max-width: 46vw; white-space: nowrap; }
+.together-chip span { overflow: hidden; text-overflow: ellipsis; }
+.together-chip .i { width: 18px; height: 18px; color: var(--accent); flex: none; }
+.together-chip.warn { border-color: #f59e0b; }
+.together-chip.warn .i { color: #f59e0b; }
+.together-chip.hidden { display: none; }

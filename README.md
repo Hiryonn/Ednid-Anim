@@ -71,6 +71,13 @@ Animés/
 - *Ma liste* (favoris) et *Historique* par jour.
 - *Mes stats* : temps de visionnage (seulement quand la vidéo tourne vraiment), épisodes terminés, animés les plus regardés, genres, activité sur 7 jours, 30 jours, l'année ou depuis toujours.
 
+**Regarder ensemble**
+- Dans le lecteur, le bouton avec deux personnes (à gauche des sous-titres) ouvre une séance. Tes amis ont alors « Regarder avec » sur ta carte de profil Midcord, dans le salon vocal et dans le launcher.
+- Leur Ednid Anime ouvre le même épisode, pris dans **leur** bibliothèque : même fiche AniList (le nom du dossier peut être différent), sinon même titre, même saison, même numéro.
+- Lecture, pause, avance et épisode suivant sont partagés : n'importe qui peut les faire, tout le monde suit, avec un petit message « Ami a mis en pause ».
+- Si un ami n'a pas l'épisode, sa vidéo se met en pause et un bandeau le lui dit. Il reprend dès l'épisode suivant qu'il possède.
+- Le même bouton arrête la séance pour toi.
+
 **Raccourcis du lecteur**
 
 | Touche | Action |

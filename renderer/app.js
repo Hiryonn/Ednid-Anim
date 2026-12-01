@@ -873,7 +873,11 @@ const App = {
   // Launcher Ednid Factory : « Regarde Frieren S1 É4 » chez les amis, et carte « Reprendre »
   ednidEpisode(f) {
     if (!window.ednid) return;
-    window.ednid.presence({ details: `Regarde ${f.anime.title} ${epCode(f.season, f.ep)}`, state: epTitle(f.ep), startedAt: Date.now() });
+    const a = { details: `Regarde ${f.anime.title} ${epCode(f.season, f.ep)}`, state: epTitle(f.ep), startedAt: Date.now() };
+    // Regarder ensemble (together.js) : tes amis ont « Regarder avec »
+    const secret = typeof watchSecret === 'function' && watchSecret();
+    if (secret) a.join = { secret, label: 'Regarder avec' };
+    window.ednid.presence(a);
     window.ednid.resume({
       title: f.anime.title,
       subtitle: `${epCode(f.season, f.ep)} · ${epTitle(f.ep)}`,
@@ -925,4 +929,6 @@ const App = {
     const tok = await window.ednid.takeResume();
     if (tok) App.ednidOpen(tok);
   }
+  S.ready = true;
+  window.dispatchEvent(new Event('anime-ready'));
 })();

@@ -12,8 +12,9 @@ contextBridge.exposeInMainWorld('ednid', {
   resume: r => call('ednid:resume', r || null),
   stat: (key, amount) => call('ednid:stat', key, amount),
   takeResume: () => call('ednid:take-resume'),
+  takeJoin: () => call('ednid:take-join'),
   on: (ch, cb) => {
-    if (!['prefs', 'account', 'resume-open'].includes(ch)) return;
+    if (!['prefs', 'account', 'resume-open', 'join'].includes(ch)) return;
     ipcRenderer.on('ednid:' + ch, (_e, d) => cb(d));
   },
 });

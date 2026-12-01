@@ -227,6 +227,7 @@ function imageFromPath(nativeImage, file) {
 function bindElectron({ ipcMain, getWindow, nativeImage, app: appId }) {
   const opt = appId ? { app: appId } : {};
   let pendingResume = resumeToken(process.argv);
+  let pendingJoin = joinSecret(process.argv); // « Rejoindre » / « Regarder avec » cliqué chez un ami
   const send = (ch, data) => {
     const w = getWindow && getWindow();
     if (w && !w.isDestroyed()) w.webContents.send(ch, data);
@@ -242,6 +243,11 @@ function bindElectron({ ipcMain, getWindow, nativeImage, app: appId }) {
   });
   ipcMain.handle('ednid:stat', (_e, key, amount) => addStat(key, amount, opt));
   ipcMain.handle('ednid:achievement', (_e, a) => unlockAchievement(a, opt));
+  ipcMain.handle('ednid:take-join', () => {
+    const s = pendingJoin;
+    pendingJoin = null;
+    return s;
+  });
   ipcMain.handle('ednid:take-resume', () => {
     const t = pendingResume;
     pendingResume = null;
@@ -264,6 +270,8 @@ function bindElectron({ ipcMain, getWindow, nativeImage, app: appId }) {
     handleArgv(argv) {
       const tok = resumeToken(argv);
       if (tok) send('ednid:resume-open', tok);
+      const join = joinSecret(argv);
+      if (join) send('ednid:join', join);
     },
   };
 }
