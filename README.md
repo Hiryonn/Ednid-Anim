@@ -67,6 +67,13 @@ Animés/
 - Moments trouvés dans cet ordre : chapitres du `.mkv` (« Opening », « OP », « Ending »…), puis base AniSkip, puis réglage à la main pour l'animé (menu ⚙ du lecteur → *L'opening commence maintenant*).
 - Carte *Épisode suivant* avec compte à rebours 15 s avant la fin, enchaînement automatique.
 
+**Épisodes en ligne (télécharger, puis supprimer une fois vus)**
+- Les épisodes ne sont pas livrés avec le logiciel : ils sont rangés dans les Releases d'un dépôt GitHub, **une Release par animé** (nom de la Release = nom de l'animé, fichiers joints = épisodes `S01E01.mp4`, `S01E02.mp4`…). Dépôt par défaut : `Hiryonn/Ednid-Anime-Episodes`, modifiable dans *Réglages → Épisodes en ligne*.
+- Les épisodes du catalogue apparaissent grisés avec un bouton de téléchargement et leur taille. Il faut les télécharger avant de les regarder (un à la fois, progression en bas à droite, annulable). *Tout télécharger* par saison, ou clic droit → *Télécharger*.
+- Une fois vus : clic droit → *Supprimer du PC*, ou *Supprimer les vus* sur la saison. La miniature, le titre et la progression restent ; un épisode du catalogue peut être retéléchargé. Un fichier hors catalogue va à la Corbeille.
+- Les épisodes téléchargés vont dans `Documents\Ednid Anime\Animés\<animé>` (modifiable).
+- **Compresser avant de publier** : glisse le dossier d'un animé sur `compresser-episodes.bat`. Les épisodes sont réencodés en H.265 (4 à 5 fois plus petits, qualité quasi identique) dans `Documents\Ednid Anime\À publier\<animé>`, nommés `S01E01.mp4`… Les originaux ne sont jamais touchés. Mode 2 = carte graphique, bien plus rapide.
+
 **Ma liste et stats**
 - *Ma liste* (favoris) et *Historique* par jour.
 - *Mes stats* : temps de visionnage (seulement quand la vidéo tourne vraiment), épisodes terminés, animés les plus regardés, genres, activité sur 7 jours, 30 jours, l'année ou depuis toujours.
