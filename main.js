@@ -11,6 +11,7 @@ const { Worker } = require('worker_threads');
 const episodes = require('./src/episodes');
 const subs = require('./src/subs');
 const online = require('./src/online');
+const catalog = require('./src/catalog'); // épisodes à télécharger (Releases GitHub, une par animé)
 
 // Pistes audio multiples (VO / VF) dans les .mkv, et HEVC quand la carte graphique le permet
 app.commandLine.appendSwitch('enable-blink-features', 'AudioVideoTracks');
@@ -31,9 +32,11 @@ const store = {
   settings: {
     roots: [], volume: 0.9, muted: false, autoNext: true, autoSkip: { op: false, ed: false, recap: false },
     subLang: 'fr', audioLang: 'ja', subSize: 1, subBg: false, onlineMeta: true, speed: 1,
+    catalogRepo: catalog.DEFAULT_REPO, downloadDir: null,
   },
+  catalog: { repo: '', fetchedAt: 0, releases: [], error: null },
 };
-const FILES = { library: 'library.json', progress: 'progress.json', stats: 'stats.json', lists: 'lists.json', settings: 'settings.json' };
+const FILES = { library: 'library.json', progress: 'progress.json', stats: 'stats.json', lists: 'lists.json', settings: 'settings.json', catalog: 'catalog.json' };
 
 /* --------------------------------- Stockage --------------------------------- */
 function loadAll() {
@@ -80,7 +83,7 @@ const MIME = {
 const allowedFiles = new Set();
 function rebuildAllowed() {
   allowedFiles.clear();
-  for (const a of animes()) for (const s of a.seasons) for (const e of s.episodes) allowedFiles.add(path.resolve(e.path).toLowerCase());
+  for (const a of animes()) for (const s of a.seasons) for (const e of s.episodes) if (e.local !== false) allowedFiles.add(path.resolve(e.path).toLowerCase());
 }
 function isAllowed(p) {
   const n = path.resolve(p);
@@ -180,7 +183,7 @@ async function download(url, file) {
 const extOf = (url, def = '.jpg') => { const m = /\.(jpe?g|png|webp|gif)(?:$|\?)/i.exec(url || ''); return m ? '.' + m[1].toLowerCase() : def; };
 
 /* ---------------------------------- Bibliothèque --------------------------------- */
-function buildAnime(found, old) {
+function buildAnime(found, old, remote = new Map(), localSet = null) {
   const id = hashId(found.key || found.folder);
   const oldEps = new Map();
   if (old) for (const s of old.seasons) for (const e of s.episodes) oldEps.set(e.id, e);
@@ -194,8 +197,11 @@ function buildAnime(found, old) {
       episodes: s.episodes.map(e => {
         const eid = hashId(e.path);
         const prev = oldEps.get(eid);
+        const key = path.resolve(e.path).toLowerCase();
         return {
           id: eid, path: e.path, number: e.episode, fileTitle: e.title || '',
+          local: localSet ? localSet.has(key) : true, // false : pas (ou plus) sur le disque
+          remote: remote.get(key) || null, // { url, size } : téléchargeable depuis le catalogue
           duration: prev ? prev.duration : 0, probe: prev ? prev.probe : null,
           thumb: prev ? prev.thumb : null, thumbSource: prev ? prev.thumbSource : null,
           metaTitle: prev ? prev.metaTitle : undefined,
@@ -227,22 +233,37 @@ function buildAnime(found, old) {
   };
 }
 
+const isInside = (p, dir) => { const rel = path.relative(path.resolve(dir), path.resolve(p)); return !rel.startsWith('..') && !path.isAbsolute(rel); };
+const downloadDir = () => store.settings.downloadDir || path.join(app.getPath('documents'), 'Ednid Anime', 'Animés');
+
 let scanning = null;
 async function scanAll() {
   if (scanning) return scanning;
   scanning = (async () => {
-    const oldById = new Map(animes().map(a => [a.id, a]));
+    const oldList = animes();
+    const oldById = new Map(oldList.map(a => [a.id, a]));
     const out = [];
     const seen = new Set();
-    for (const root of store.settings.roots) {
+    // dossiers suivis + dossier de téléchargement du catalogue
+    const dl = downloadDir();
+    const roots = store.settings.roots.slice();
+    if (dl && !roots.some(r => isInside(dl, r))) roots.push(dl);
+    const foundAll = [];
+    for (const root of roots) {
       send('scan:progress', { root });
-      for (const found of await episodes.scanRoot(root)) {
-        const a = buildAnime(found, oldById.get(hashId(found.key || found.folder)));
-        if (seen.has(a.id)) continue;
-        seen.add(a.id);
-        out.push(a);
-      }
+      foundAll.push(...await episodes.scanRoot(root));
     }
+    const localSet = new Set();
+    for (const f of foundAll) for (const s of f.seasons) for (const e of s.episodes) localSet.add(path.resolve(e.path).toLowerCase());
+    const remote = catalog.mergeCatalog(foundAll, store.catalog.releases, dl);
+    for (const found of foundAll) {
+      const a = buildAnime(found, oldById.get(hashId(found.key || found.folder)), remote, localSet);
+      if (seen.has(a.id)) continue;
+      seen.add(a.id);
+      out.push(a);
+    }
+    // épisodes regardés puis supprimés : on garde leur aperçu
+    catalog.keepGhosts(oldList, out, id => !!store.progress[id], folder => roots.some(r => isInside(folder, r)));
     out.sort((a, b) => a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' }));
     store.library.animes = out;
     rebuildAllowed();
@@ -448,14 +469,178 @@ async function loadSub(epId, key) {
   throw new Error('sous-titre inconnu');
 }
 
+/* ----------------------- Catalogue en ligne et téléchargements ----------------------- */
+// Liste des animés et épisodes disponibles : les Releases du dépôt GitHub choisi dans les réglages.
+let catalogJob = null;
+function refreshCatalog(force) {
+  if (catalogJob) return catalogJob;
+  catalogJob = (async () => {
+    const repo = catalog.normRepo(store.settings.catalogRepo);
+    const c = store.catalog;
+    if (!repo) { store.catalog = { repo: '', fetchedAt: Date.now(), releases: [], error: null }; save('catalog'); return true; }
+    if (!force && c.repo === repo && !c.error && Date.now() - c.fetchedAt < 10 * 60e3) return false;
+    try {
+      const all = [];
+      for (let page = 1; page <= 5; page++) {
+        const res = await online.fetchAny(`https://api.github.com/repos/${repo}/releases?per_page=100&page=${page}`,
+          { headers: { Accept: 'application/vnd.github+json' } }, r => r.ok || r.status === 404 || r.status === 403);
+        if (res.status === 404) throw new Error(`le dépôt « ${repo} » est introuvable (ou privé)`);
+        if (res.status === 403) throw new Error('GitHub limite les requêtes pour le moment, réessaie dans une heure');
+        if (!res.ok) throw new Error('GitHub a répondu ' + res.status);
+        const list = await res.json();
+        all.push(...list);
+        if (list.length < 100) break;
+      }
+      store.catalog = { repo, fetchedAt: Date.now(), releases: catalog.parseReleases(all), error: null };
+    } catch (err) {
+      const msg = err.network ? "GitHub injoignable (pas d'internet ?)" : err.message;
+      store.catalog = { ...c, repo, releases: c.repo === repo ? c.releases : [], error: msg, fetchedAt: Date.now() };
+      logLine('Catalogue : ' + msg);
+    }
+    save('catalog');
+    return true;
+  })().finally(() => { catalogJob = null; });
+  return catalogJob;
+}
+const catalogInfo = () => ({ repo: store.catalog.repo, error: store.catalog.error, fetchedAt: store.catalog.fetchedAt, animes: store.catalog.releases.length, episodes: store.catalog.releases.reduce((n, r) => n + r.assets.length, 0), downloadDir: downloadDir() });
+
+// File d'attente : un épisode à la fois, écrit dans « fichier.part » puis renommé à la fin.
+const dlQueue = [];
+let dlCur = null;
+const dlState = () => ({ current: dlCur ? { epId: dlCur.epId, got: dlCur.got || 0, total: dlCur.total || 0 } : null, queue: dlQueue.map(j => j.epId) });
+function queueDownload(epId) {
+  const f = findEpisode(epId);
+  if (!f || f.episode.local !== false || !f.episode.remote) return;
+  if ((dlCur && dlCur.epId === epId) || dlQueue.some(j => j.epId === epId)) return;
+  dlQueue.push({ epId });
+  send('dl:state', dlState());
+  runDownloads();
+}
+async function runDownloads() {
+  if (dlCur) return;
+  const job = dlQueue.shift();
+  if (!job) return;
+  dlCur = job;
+  send('dl:state', dlState());
+  const f = findEpisode(job.epId);
+  const part = f ? f.episode.path + '.part' : null;
+  try {
+    if (!f || !f.episode.remote) throw new Error("l'épisode n'est plus dans le catalogue");
+    const ep = f.episode;
+    await fsp.mkdir(path.dirname(ep.path), { recursive: true });
+    job.ctrl = new AbortController();
+    const res = await net.fetch(ep.remote.url, { signal: job.ctrl.signal });
+    if (!res.ok) throw new Error('GitHub a répondu ' + res.status);
+    job.total = +res.headers.get('content-length') || ep.remote.size || 0;
+    job.got = 0;
+    const out = fs.createWriteStream(part);
+    let writeErr = null;
+    out.on('error', err => { writeErr = err; });
+    const reader = res.body.getReader();
+    let lastSent = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (writeErr) throw writeErr;
+      job.got += value.length;
+      if (!out.write(value)) await new Promise(r => out.once('drain', r));
+      if (Date.now() - lastSent > 250) { lastSent = Date.now(); send('dl:state', dlState()); }
+    }
+    await new Promise((resolve, reject) => out.end(err => (err || writeErr ? reject(err || writeErr) : resolve())));
+    if (job.total && job.got < job.total) throw new Error('téléchargement incomplet');
+    await fsp.rename(part, ep.path);
+    ep.local = true;
+    ep.addedAt = Date.now();
+    rebuildAllowed();
+    save('library');
+    send('anime:updated', f.anime);
+    send('dl:done', { epId: job.epId });
+    probeEpisode(ep).then(() => { save('library'); send('anime:updated', f.anime); }).catch(() => {});
+  } catch (err) {
+    if (part) await fsp.unlink(part).catch(() => {});
+    const cancelled = job.ctrl && job.ctrl.signal.aborted;
+    if (!cancelled) logLine(`Téléchargement ${f ? path.basename(f.episode.path) : job.epId} : ${err.message}`);
+    send('dl:done', { epId: job.epId, error: cancelled ? null : err.message, cancelled });
+  } finally {
+    dlCur = null;
+    send('dl:state', dlState());
+    runDownloads();
+  }
+}
+function cancelDownload(epId) {
+  const i = dlQueue.findIndex(j => j.epId === epId);
+  if (i >= 0) dlQueue.splice(i, 1);
+  if (dlCur && (!epId || dlCur.epId === epId) && dlCur.ctrl) dlCur.ctrl.abort();
+  if (!epId) dlQueue.length = 0;
+  send('dl:state', dlState());
+}
+
+// Supprime des épisodes du disque. Ceux du catalogue sont effacés (on peut les retélécharger),
+// les autres vont à la Corbeille. La fiche, la miniature et la progression restent.
+async function deleteEpisodes(ids) {
+  const touched = new Set();
+  const errors = [];
+  for (const id of ids || []) {
+    const f = findEpisode(id);
+    if (!f || f.episode.local === false) continue;
+    cancelDownload(id);
+    try {
+      if (f.episode.remote) await fsp.unlink(f.episode.path);
+      else await shell.trashItem(f.episode.path);
+    } catch (err) {
+      if (err.code !== 'ENOENT') { errors.push(`${path.basename(f.episode.path)} : ${err.message}`); continue; }
+    }
+    await fsp.unlink(path.join(SUBS_DIR, id + '.json')).catch(() => {});
+    f.episode.local = false;
+    // un épisode hors catalogue jamais lancé n'aurait plus d'aperçu : on note qu'il a existé
+    if (!f.episode.remote && !store.progress[id]) { store.progress[id] = { pos: 0, at: 0, deleted: true }; save('progress'); }
+    touched.add(f.anime);
+  }
+  rebuildAllowed();
+  save('library');
+  return { animes: [...touched], errors, progress: store.progress };
+}
+
 /* ------------------------------------ IPC ------------------------------------ */
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 function registerIpc() {
   ipcMain.handle('state:get', () => ({
     animes: animes(), progress: store.progress, stats: store.stats, lists: store.lists, settings: store.settings,
-    version: app.getVersion(),
+    version: app.getVersion(), catalog: catalogInfo(), downloads: dlState(),
   }));
+
+  // Catalogue en ligne, téléchargements, suppression
+  ipcMain.handle('catalog:refresh', async () => {
+    await refreshCatalog(true);
+    return { catalog: catalogInfo(), animes: await scanAll() };
+  });
+  ipcMain.handle('catalog:setRepo', async (_e, repo) => {
+    const r = String(repo || '').trim();
+    if (r && !catalog.normRepo(r)) throw new Error('Adresse de dépôt invalide : écris « propriétaire/dépôt »');
+    store.settings.catalogRepo = r ? catalog.normRepo(r) : '';
+    save('settings');
+    await refreshCatalog(true);
+    return { settings: store.settings, catalog: catalogInfo(), animes: await scanAll() };
+  });
+  ipcMain.handle('catalog:chooseDir', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Où ranger les épisodes téléchargés ?', defaultPath: downloadDir(), properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    store.settings.downloadDir = r.filePaths[0];
+    save('settings');
+    return { settings: store.settings, catalog: catalogInfo(), animes: await scanAll() };
+  });
+  ipcMain.handle('dl:start', (_e, ids) => { for (const id of ids || []) queueDownload(id); return dlState(); });
+  ipcMain.handle('dl:cancel', (_e, id) => { cancelDownload(id || null); return dlState(); });
+  ipcMain.handle('episode:delete', (_e, ids) => deleteEpisodes(ids));
+  // oublie les épisodes supprimés (aperçus) d'un animé
+  ipcMain.handle('anime:forget', async (_e, id) => {
+    const a = animeById(id);
+    if (!a) return null;
+    for (const s of a.seasons) for (const e of s.episodes) if (e.local === false && !e.remote) delete store.progress[e.id];
+    save('progress');
+    return { animes: await scanAll(), progress: store.progress };
+  });
 
   // ajoute des dossiers (ou le dossier de vidéos choisies) et dit combien d'animés ont été trouvés dedans
   async function addRoots(paths) {
@@ -701,8 +886,13 @@ app.whenReady().then(async () => {
   ednid = ednidLink.bindElectron({ ipcMain, getWindow: () => win, nativeImage });
   createWindow();
   // on relit les dossiers au démarrage (nouveaux épisodes téléchargés entre-temps)
-  win.webContents.once('did-finish-load', () => {
-    scanAll().then(list => send('library:replaced', list)).catch(err => console.error('Scan :', err));
+  win.webContents.once('did-finish-load', async () => {
+    try {
+      send('library:replaced', await scanAll());
+      // puis le catalogue en ligne (épisodes à télécharger)
+      if (await refreshCatalog(false)) send('library:replaced', await scanAll());
+      send('catalog:info', catalogInfo());
+    } catch (err) { console.error('Scan :', err); }
   });
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

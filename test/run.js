@@ -65,6 +65,47 @@ t('saisons', () => {
   const sc2 = await ep.sidecarSubs(fr.seasons[0].episodes[1].path);
   t('sous-titres dans Subs/', () => assert.strictEqual(sc2.length, 1));
 
+  // catalogue en ligne (Releases GitHub)
+  const cat = require('../src/catalog');
+  t('catalogue : adresse du dépôt', () => {
+    assert.strictEqual(cat.normRepo('https://github.com/Hiryonn/Ednid-Anime-Episodes.git'), 'Hiryonn/Ednid-Anime-Episodes');
+    assert.strictEqual(cat.normRepo('a/b'), 'a/b');
+    assert.strictEqual(cat.normRepo('pas un dépôt'), '');
+  });
+  const rels = cat.parseReleases([
+    { name: 'Spy x Family', tag_name: 'spy', assets: [
+      { name: 'S01E01.mp4', size: 100, browser_download_url: 'https://x/1' },
+      { name: 'S01E03.mp4', size: 300, browser_download_url: 'https://x/3' },
+      { name: 'notes.txt', size: 1, browser_download_url: 'https://x/n' }] },
+    { name: 'Railgun', tag_name: 'railgun', assets: [{ name: 'S01E01.mp4', label: 'Railgun: Épisode 01.mp4', size: 5, browser_download_url: 'https://x/r1' }] },
+    { name: 'Brouillon', draft: true, assets: [{ name: 'S01E01.mp4', browser_download_url: 'https://x/d' }] },
+  ]);
+  t('catalogue : Releases lues', () => {
+    assert.deepStrictEqual(rels.map(r => [r.title, r.assets.length]), [['Spy x Family', 2], ['Railgun', 1]]);
+    assert.strictEqual(rels[1].assets[0].file, 'Railgun Épisode 01.mp4');
+  });
+  const found = await ep.scanRoot(root);
+  const remote = cat.mergeCatalog(found, rels, root);
+  const spy2 = found.find(a => a.folder.endsWith('Spy x Family'));
+  t('catalogue : épisodes ajoutés à un animé local', () => {
+    assert.deepStrictEqual(spy2.seasons.map(s => s.episodes.map(e => e.episode)), [[1, 2, 3], [1]]);
+    assert.ok(remote.has(path.join(root, 'Spy x Family', 'S01E01.mp4').toLowerCase()));
+  });
+  t('catalogue : animé seulement en ligne', () => {
+    const rg = found.find(a => a.folder === path.join(root, 'Railgun'));
+    assert.ok(rg && rg.remoteOnly);
+    assert.strictEqual(rg.seasons[0].episodes.length, 1);
+  });
+  t('catalogue : aperçus des épisodes supprimés gardés', () => {
+    const e = id => ({ id, number: +id.slice(1), path: id });
+    const oldL = [{ id: 'A', folder: path.join(root, 'A'), seasons: [{ key: 's1', num: 1, special: false, episodes: [e('e1'), e('e2')] }] },
+      { id: 'B', folder: path.join(root, 'B'), seasons: [{ key: 's1', num: 1, special: false, episodes: [e('e5')] }] }];
+    const newL = [{ id: 'A', folder: path.join(root, 'A'), seasons: [{ key: 's1', num: 1, special: false, episodes: [e('e2')] }] }];
+    cat.keepGhosts(oldL, newL, id => id === 'e1' || id === 'e5', () => true);
+    assert.deepStrictEqual(newL[0].seasons[0].episodes.map(x => [x.id, x.local !== false]), [['e1', false], ['e2', true]]);
+    assert.strictEqual(newL[1].id, 'B');
+  });
+
   // sous-titres
   t('srt', () => {
     const r = subs.parseSubtitle('1\r\n00:00:01,500 --> 00:00:03,000\r\nSalut <i>toi</i>\r\n\r\n2\r\n00:01:02,000 --> 00:01:04,250\r\n{\\an8}En haut\r\n', 'srt');

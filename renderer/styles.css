@@ -416,3 +416,22 @@ html[data-theme="light"] .series-hero::after { background: linear-gradient(90deg
 .together-chip.warn { border-color: #f59e0b; }
 .together-chip.warn .i { color: #f59e0b; }
 .together-chip.hidden { display: none; }
+
+/* Épisodes en ligne : à télécharger, en cours, supprimés du PC */
+.ecard.is-remote .ecard-img { filter: saturate(.55); }
+.ecard.is-remote .ecard-img .ph { color: rgba(255,255,255,.3); }
+.ecard-dl { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(0,0,0,.5); color: #fff; font-weight: 700; font-size: 13px; transition: background .2s; }
+.ecard-dl .i { width: 34px; height: 34px; padding: 7px; border-radius: 50%; border: 2px solid currentColor; }
+button.ecard-dl:hover { background: rgba(0,0,0,.65); color: var(--accent); }
+.ecard-dl.busy span { font-size: 20px; color: var(--accent); }
+.ecard-dl-x { position: absolute; top: 6px; right: 6px; color: #fff; opacity: .8; }
+.ecard-dl-x .i { width: 18px; height: 18px; padding: 0; border: 0; }
+.ecard-dl-x:hover { opacity: 1; color: var(--accent); }
+.ecard-gone { position: absolute; left: 6px; bottom: 9px; background: rgba(0,0,0,.8); font-size: 11px; font-weight: 800; padding: 2px 6px; color: var(--muted); text-transform: uppercase; }
+.dl-bar { position: fixed; z-index: 350; right: 18px; bottom: 18px; display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 14px; background: var(--bg3); border: 1px solid var(--line); border-left: 3px solid var(--accent); box-shadow: 0 8px 30px rgba(0,0,0,.45); font-size: 13px; font-weight: 600; max-width: 420px; }
+.dl-bar > .i { width: 18px; height: 18px; color: var(--accent); flex: none; }
+.dl-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-bar button { color: var(--muted); display: grid; }
+.dl-bar button .i { width: 16px; height: 16px; }
+.dl-bar button:hover { color: #fff; }
+.dl-bar.hidden, body.playing .dl-bar { display: none; }

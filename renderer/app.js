@@ -1,7 +1,7 @@
 'use strict';
 /* global api, icon, esc, Player */
 
-const S = { animes: [], progress: {}, stats: { daily: {}, anime: {}, total: 0 }, lists: { mylist: [] }, settings: { roots: [], autoSkip: {} }, version: '' };
+const S = { animes: [], progress: {}, stats: { daily: {}, anime: {}, total: 0 }, lists: { mylist: [] }, settings: { roots: [], autoSkip: {} }, version: '', catalog: {}, downloads: { current: null, queue: [] } };
 const LANG_FR = { fre: 'Français', fra: 'Français', fr: 'Français', eng: 'Anglais', en: 'Anglais', jpn: 'Japonais', ja: 'Japonais', spa: 'Espagnol', es: 'Espagnol', ger: 'Allemand', deu: 'Allemand', de: 'Allemand', ita: 'Italien', it: 'Italien', por: 'Portugais', pt: 'Portugais', kor: 'Coréen', ko: 'Coréen', chi: 'Chinois', zho: 'Chinois', zh: 'Chinois', rus: 'Russe', ru: 'Russe', ara: 'Arabe', ar: 'Arabe' };
 const SHORT_LANG = { fre: 'fr', fra: 'fr', eng: 'en', jpn: 'ja', spa: 'es', ger: 'de', deu: 'de', ita: 'it', por: 'pt', kor: 'ko', chi: 'zh', zho: 'zh', rus: 'ru', ara: 'ar' };
 const GENRES_FR = { Action: 'Action', Adventure: 'Aventure', Comedy: 'Comédie', Drama: 'Drame', Ecchi: 'Ecchi', Fantasy: 'Fantasy', Horror: 'Horreur', 'Mahou Shoujo': 'Magical girl', Mecha: 'Mecha', Music: 'Musique', Mystery: 'Mystère', Psychological: 'Psychologique', Romance: 'Romance', 'Sci-Fi': 'Science-fiction', 'Slice of Life': 'Tranche de vie', Sports: 'Sport', Supernatural: 'Surnaturel', Thriller: 'Thriller', Hentai: 'Hentai' };
@@ -67,21 +67,30 @@ function epRatio(ep) {
   if (p.watched) return 1;
   return p.dur ? Math.min(1, p.pos / p.dur) : 0;
 }
+// Épisode sur le disque, téléchargeable depuis le catalogue, ou supprimé (on garde seulement son aperçu)
+const isLocal = ep => ep.local !== false;
+const canDownload = ep => !isLocal(ep) && !!ep.remote;
+const dlCurrent = id => (S.downloads.current && S.downloads.current.epId === id ? S.downloads.current : null);
+const isQueued = id => (S.downloads.queue || []).includes(id);
+const fmtSize = b => (b >= 1e9 ? `${(b / 1e9).toFixed(1).replace('.', ',')} Go` : `${Math.max(1, Math.round((b || 0) / 1e6))} Mo`);
+const dlPct = d => (d && d.total ? Math.floor((d.got / d.total) * 100) : 0);
 const epCount = a => a.seasons.reduce((n, s) => n + s.episodes.length, 0);
 const watchedCount = a => flatEps(a).filter(x => isWatched(x.ep)).length;
 const lastActivity = a => Math.max(0, ...flatEps(a).map(x => (prog(x.ep) && prog(x.ep).at) || 0));
 
 // Épisode à regarder ensuite pour un animé
 function upNext(a) {
-  const list = flatEps(a);
+  // les épisodes supprimés du PC et absents du catalogue ne peuvent plus être lus : on les saute
+  const all = flatEps(a);
+  const list = all.filter(x => isLocal(x.ep) || x.ep.remote);
   if (!list.length) return null;
-  const touched = list.filter(x => prog(x.ep)).sort((x, y) => (prog(y.ep).at || 0) - (prog(x.ep).at || 0));
+  const touched = all.filter(x => prog(x.ep) && prog(x.ep).at).sort((x, y) => (prog(y.ep).at || 0) - (prog(x.ep).at || 0));
   if (!touched.length) return { ...list[0], resume: 0, fresh: true };
   const last = touched[0];
   const p = prog(last.ep);
-  if (!p.watched && p.pos > 15 && (!p.dur || p.pos < p.dur - 30)) return { ...last, resume: p.pos };
-  const i = list.findIndex(x => x.ep.id === last.ep.id);
-  const after = list.slice(i + 1).find(x => !isWatched(x.ep));
+  if (list.includes(last) && !p.watched && p.pos > 15 && (!p.dur || p.pos < p.dur - 30)) return { ...last, resume: p.pos };
+  const i = all.findIndex(x => x.ep.id === last.ep.id);
+  const after = all.slice(i + 1).find(x => list.includes(x) && !isWatched(x.ep));
   if (after) return { ...after, resume: 0 };
   const any = list.find(x => !isWatched(x.ep));
   if (any) return { ...any, resume: 0 };
@@ -137,9 +146,15 @@ function epCard(x, opts = {}) {
   const p = prog(ep);
   const dur = ep.duration || (p && p.dur) || 0;
   const left = p && !w && p.dur ? Math.max(0, p.dur - p.pos) : 0;
-  return `<div class="ecard${w ? ' is-watched' : ''}" data-ep="${ep.id}">
+  const local = isLocal(ep);
+  const d = dlCurrent(ep.id);
+  let state = '';
+  if (d || isQueued(ep.id)) state = `<div class="ecard-dl busy" data-dl-prog="${ep.id}"><span>${d ? `${dlPct(d)} %` : 'En attente…'}</span><button class="ecard-dl-x" data-cancel-dl="${ep.id}" title="Annuler">${icon('close')}</button></div>`;
+  else if (canDownload(ep)) state = `<button class="ecard-dl" data-dl-ep="${ep.id}" title="Télécharger cet épisode">${icon('download')}<span>${esc(fmtSize(ep.remote.size))}</span></button>`;
+  else if (!local) state = '<span class="ecard-gone">Supprimé du PC</span>';
+  return `<div class="ecard${w ? ' is-watched' : ''}${local ? '' : ' is-remote'}" data-ep="${ep.id}">
     <div class="ecard-img" data-thumb-ep="${ep.id}" style="${bg(ep.thumb)}">${ep.thumb ? '' : `<div class="ph">${ep.number}</div>`}
-      <div class="play-ov">${icon('play')}</div>
+      ${local ? `<div class="play-ov">${icon('play')}</div>` : state}
       ${dur ? `<span class="ecard-dur">${opts.continue && left ? fmtMin(left) + ' restantes' : fmtMin(dur)}</span>` : ''}
       ${w ? `<span class="ecard-watched">${icon('check')}Vu</span>` : ''}
       ${r > 0 && r < 1 ? `<div class="ecard-prog"><div style="width:${(r * 100).toFixed(1)}%"></div></div>` : ''}
@@ -197,6 +212,7 @@ function afterRender() {
   });
   if (route.name === 'home') startHero();
   ThumbGen.scan();
+  updateDownloadCards();
 }
 let softTimer = null;
 function softRender() {
@@ -382,6 +398,13 @@ function renderAnime() {
         ${a.seasons.length > 1 ? `<div class="select"><select id="seasonSel">${a.seasons.map((s, i) => `<option value="${i}"${i === sIdx ? ' selected' : ''}>${esc(s.special ? s.name : `${s.name}${s.anilist && s.anilist.title && s.num > 1 ? ' — ' + s.anilist.title : ''}`)} (${s.episodes.length})</option>`).join('')}</select></div>` : `<h3>${esc(season ? season.name : '')}</h3>`}
         <span class="count">${season ? plural(season.episodes.length, 'épisode', 'épisodes') : ''}</span>
         <span class="spacer"></span>
+        ${(() => {
+          if (!season) return '';
+          const todo = season.episodes.filter(canDownload).filter(e => !dlCurrent(e.id) && !isQueued(e.id));
+          const watchedHere = season.episodes.filter(e => isLocal(e) && isWatched(e));
+          return (todo.length ? `<button class="btn ghost small" data-action="dl-season" data-id="${a.id}" data-season="${sIdx}" title="${esc(fmtSize(todo.reduce((n, e) => n + (e.remote.size || 0), 0)))}">${icon('download')}Tout télécharger (${todo.length})</button>` : '')
+            + (watchedHere.length ? `<button class="btn ghost small" data-action="del-watched" data-id="${a.id}" data-season="${sIdx}">${icon('trash')}Supprimer les vus (${watchedHere.length})</button>` : '');
+        })()}
         <button class="btn ghost small" data-action="ep-order" data-id="${a.id}">${icon('sort')}${desc ? 'Plus récents' : 'Plus anciens'}</button>
         <button class="btn ghost small" data-action="season-watched" data-id="${a.id}" data-season="${sIdx}">${icon('check')}${season && season.episodes.every(isWatched) ? 'Tout marquer non vu' : 'Tout marquer vu'}</button>
       </div>
@@ -489,6 +512,18 @@ function renderSettings() {
       <div style="display:flex;gap:10px;padding:16px 0"><button class="btn primary small" data-action="add-root">${icon('plus')}Ajouter un dossier</button><button class="btn grey small" data-action="add-files">${icon('play')}Ajouter des épisodes</button><button class="btn grey small" data-action="rescan">${icon('refresh')}Actualiser la bibliothèque</button></div>
       <p class="note" style="margin:0 0 16px">Chaque sous-dossier est un animé. Dedans, des dossiers « Saison 1 », « S02 », « Films », « OAV »… ou directement les épisodes. Des vidéos en vrac (ex. Téléchargements) sont regroupées d'après leur nom. Les nouveaux épisodes sont trouvés à chaque démarrage.</p>
     </div>
+    ${(() => {
+      const c = S.catalog || {};
+      const all = S.animes.flatMap(a => flatEps(a).map(x => x.ep));
+      const onDisk = all.filter(e => isLocal(e) && e.remote);
+      const used = onDisk.reduce((n, e) => n + ((e.probe && e.probe.size) || (e.remote && e.remote.size) || 0), 0);
+      return `<div class="set-group"><h3>Épisodes en ligne</h3>
+      <p class="note" style="margin:0 0 12px">Les épisodes ne sont pas livrés avec Ednid Anime : ils sont rangés dans les Releases d'un dépôt GitHub (une Release par animé). Tu télécharges seulement ceux que tu veux regarder, et tu les supprimes du PC une fois vus : la fiche, les miniatures et ta progression restent.</p>
+      <div class="set-row"><div class="lbl"><b>Dépôt du catalogue</b><span>${c.error ? `<span style="color:var(--bad,#ff6b6b)">${esc(c.error)}</span>` : c.repo ? `${plural(c.animes || 0, 'animé', 'animés')}, ${plural(c.episodes || 0, 'épisode', 'épisodes')} disponibles` : 'Aucun : seulement tes dossiers.'}</span></div>
+        <div style="display:flex;gap:8px"><input class="field" id="catalogRepo" value="${esc(S.settings.catalogRepo || '')}" placeholder="propriétaire/dépôt" style="width:240px"><button class="btn grey small" data-action="catalog-repo">Valider</button><button class="btn ghost small square" data-action="catalog-refresh" title="Relire le catalogue">${icon('refresh')}</button></div></div>
+      <div class="set-row"><div class="lbl"><b>Dossier des téléchargements</b><span title="${esc(c.downloadDir || '')}">${esc(c.downloadDir || '')}${onDisk.length ? ` · ${plural(onDisk.length, 'épisode', 'épisodes')}, ${esc(fmtSize(used))}` : ''}</span></div><button class="btn grey small" data-action="dl-dir">${icon('folder')}Changer</button></div>
+    </div>`;
+    })()}
     <div class="set-group"><h3>Lecture</h3>
       <div class="set-row"><div class="lbl"><b>Épisode suivant automatique</b><span>Enchaîne sur l'épisode suivant à la fin, avec un compte à rebours.</span></div>${sw('autoNext', st.autoNext !== false)}</div>
       <div class="set-row"><div class="lbl"><b>Passer les openings automatiquement</b><span>Sinon un bouton « Passer l'opening » apparaît.</span></div>${sw('autoSkip.op', st.autoSkip.op)}</div>
@@ -572,6 +607,19 @@ function animeMenu(a, x, y) {
     { label: 'Tout marquer comme vu', icon: 'check', run: () => markEps(flatEps(a).map(x => x.ep.id), true) },
     { label: 'Tout marquer comme non vu', icon: 'eyeOff', run: () => markEps(flatEps(a).map(x => x.ep.id), false) },
     { label: 'Ouvrir le dossier', icon: 'folder', run: () => api.revealAnime(a.id) },
+    ...(() => {
+      const eps = flatEps(a).map(x => x.ep);
+      const todo = eps.filter(canDownload);
+      const localW = eps.filter(e => isLocal(e) && isWatched(e));
+      const localAll = eps.filter(isLocal);
+      const ghosts = eps.filter(e => !isLocal(e) && !e.remote);
+      const items = [];
+      if (todo.length) items.push({ label: `Télécharger tous les épisodes (${todo.length}, ${fmtSize(todo.reduce((n, e) => n + (e.remote.size || 0), 0))})`, icon: 'download', run: () => startDownload(todo.map(e => e.id)) });
+      if (localW.length) items.push({ label: `Supprimer du PC les épisodes vus (${localW.length})`, icon: 'trash', run: () => confirmDelete(localW) });
+      if (localAll.length) items.push({ label: `Supprimer du PC tous les épisodes (${localAll.length})`, icon: 'trash', run: () => confirmDelete(localAll) });
+      if (ghosts.length) items.push({ label: 'Oublier les épisodes supprimés', icon: 'eyeOff', run: () => forgetGhosts(a) });
+      return items.length ? ['-', ...items] : [];
+    })(),
   ]);
 }
 function episodeMenu(epId, x, y) {
@@ -581,13 +629,21 @@ function episodeMenu(epId, x, y) {
   const p = prog(f.ep);
   const list = flatEps(f.anime);
   const idx = list.findIndex(z => z.ep.id === epId);
+  const ep = f.ep;
+  const busy = dlCurrent(epId) || isQueued(epId);
   ctxMenu(x, y, [
-    { label: p && !w && p.pos > 15 ? `Reprendre à ${fmtTime(p.pos)}` : 'Lire', icon: 'play', run: () => Player.open(epId) },
-    ...(p && p.pos > 15 && !w ? [{ label: 'Lire depuis le début', icon: 'refresh', run: () => Player.open(epId, { from: 0 }) }] : []),
+    ...(isLocal(ep) ? [
+      { label: p && !w && p.pos > 15 ? `Reprendre à ${fmtTime(p.pos)}` : 'Lire', icon: 'play', run: () => Player.open(epId) },
+      ...(p && p.pos > 15 && !w ? [{ label: 'Lire depuis le début', icon: 'refresh', run: () => Player.open(epId, { from: 0 }) }] : []),
+    ] : busy ? [{ label: 'Annuler le téléchargement', icon: 'close', run: () => api.cancelDownload(epId) }]
+      : canDownload(ep) ? [{ label: `Télécharger (${fmtSize(ep.remote.size)})`, icon: 'download', run: () => startDownload([epId]) }] : []),
     '-',
     { label: w ? 'Marquer comme non vu' : 'Marquer comme vu', icon: w ? 'eyeOff' : 'check', run: () => markEps([epId], !w) },
     { label: "Marquer comme vus jusqu'ici", icon: 'check', run: () => markEps(list.slice(0, idx + 1).map(z => z.ep.id), true) },
-    { label: "Afficher dans l'explorateur", icon: 'folder', run: () => api.revealEpisode(epId) },
+    ...(isLocal(ep) ? [
+      { label: "Afficher dans l'explorateur", icon: 'folder', run: () => api.revealEpisode(epId) },
+      { label: 'Supprimer du PC', icon: 'trash', run: () => confirmDelete([ep]) },
+    ] : []),
   ]);
 }
 
@@ -681,6 +737,82 @@ function playAnime(id) {
   if (n) Player.open(n.ep.id, { from: n.resume || 0 });
 }
 
+/* ------------------------------ Téléchargement / suppression ------------------------------ */
+function replaceMany(list) {
+  for (const a of list || []) { const i = S.animes.findIndex(x => x.id === a.id); if (i >= 0) S.animes[i] = a; }
+}
+async function startDownload(ids) {
+  S.downloads = await api.download(ids);
+  toast(ids.length > 1 ? `${ids.length} épisodes ajoutés aux téléchargements` : 'Téléchargement lancé');
+  render(false);
+}
+// Un épisode pas encore téléchargé : on propose de le télécharger au lieu de le lire
+function askDownload(f) {
+  const ep = f.ep;
+  const busy = dlCurrent(ep.id) || isQueued(ep.id);
+  if (busy) return toast(`Téléchargement en cours : ${dlPct(dlCurrent(ep.id))} %`);
+  if (!ep.remote) return toast("Cet épisode a été supprimé du PC et n'est pas dans le catalogue en ligne.", 4000);
+  const rest = f.season.episodes.filter(e => e.id !== ep.id && e.number > ep.number && canDownload(e) && !dlCurrent(e.id) && !isQueued(e.id));
+  const m = modal('Épisode à télécharger', `<p style="margin-top:0"><b>${esc(f.anime.title)} — ${esc(epCode(f.season, ep))}</b><br>${esc(epTitle(ep))}</p>
+    <p class="note">Pour le regarder, télécharge-le d'abord (${esc(fmtSize(ep.remote.size))}). Une fois vu, tu pourras le supprimer du PC : sa miniature et ta progression restent.</p>`,
+  `<button class="btn grey" data-close>Annuler</button>${rest.length ? `<button class="btn outline" id="dlRest">${icon('download')}Celui-ci et les ${rest.length} suivants</button>` : ''}<button class="btn primary" id="dlOne">${icon('download')}Télécharger</button>`);
+  m.querySelector('#dlOne').onclick = () => { m.close(); startDownload([ep.id]); };
+  const r = m.querySelector('#dlRest');
+  if (r) r.onclick = () => { m.close(); startDownload([ep.id, ...rest.map(e => e.id)]); };
+}
+function confirmDelete(eps) {
+  const list = eps.filter(isLocal);
+  if (!list.length) return;
+  const others = list.filter(e => !e.remote).length;
+  const size = list.reduce((n, e) => n + ((e.probe && e.probe.size) || 0), 0);
+  const m = modal(list.length > 1 ? `Supprimer ${list.length} épisodes du PC ?` : 'Supprimer cet épisode du PC ?',
+    `<p style="margin-top:0">${size ? `Cela libère environ <b>${esc(fmtSize(size))}</b>. ` : ''}La miniature, le titre et ta progression restent visibles dans Ednid Anime.</p>
+    <p class="note">${others ? `${others === list.length ? 'Ces fichiers ne sont' : `${plural(others, 'fichier n’est', 'fichiers ne sont')}`} pas dans le catalogue en ligne : ils vont à la Corbeille de Windows (vide-la pour libérer la place).` : 'Ces épisodes sont dans le catalogue en ligne : tu pourras les retélécharger quand tu veux.'}</p>`,
+    `<button class="btn grey" data-close>Annuler</button><button class="btn primary" id="delOk">${icon('trash')}Supprimer</button>`);
+  m.querySelector('#delOk').onclick = async () => {
+    m.close();
+    if (Player.ep && list.some(e => e.id === Player.ep.id)) Player.close();
+    const r = await api.deleteEpisodes(list.map(e => e.id));
+    replaceMany(r.animes);
+    S.progress = r.progress;
+    toast(r.errors.length ? `Pas pu supprimer : ${r.errors.join(' · ')}` : list.length > 1 ? `${list.length} épisodes supprimés du PC` : 'Épisode supprimé du PC', r.errors.length ? 6000 : 2600);
+    render(false);
+  };
+}
+async function forgetGhosts(a) {
+  const r = await api.forgetAnime(a.id);
+  if (!r) return;
+  S.animes = r.animes;
+  S.progress = r.progress;
+  render(false);
+}
+async function catalogAction(fn, okText) {
+  try {
+    const r = await fn();
+    if (!r) return;
+    if (r.settings) S.settings = r.settings;
+    if (r.catalog) S.catalog = r.catalog;
+    if (r.animes) S.animes = r.animes;
+    toast(S.catalog.error ? `Catalogue : ${S.catalog.error}` : okText(), S.catalog.error ? 6000 : 3000);
+  } catch (err) { toast(err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 5000); }
+  render(false);
+}
+function updateDownloadCards() {
+  const d = S.downloads.current;
+  document.querySelectorAll('[data-dl-prog]').forEach(el => {
+    const id = el.dataset.dlProg;
+    const span = el.querySelector('span');
+    if (d && d.epId === id) span.textContent = `${dlPct(d)} %`;
+  });
+  const bar = document.getElementById('dlBar');
+  if (bar) {
+    const n = (d ? 1 : 0) + (S.downloads.queue || []).length;
+    const f = d && findEp(d.epId);
+    bar.classList.toggle('hidden', !n);
+    if (n) bar.innerHTML = `${icon('download')}<span>${f ? `${esc(f.anime.title)} ${esc(epCode(f.season, f.ep))} · ${dlPct(d)} %` : 'Téléchargements…'}${n > 1 ? ` · ${n - 1} en attente` : ''}</span><button data-cancel-dl="*" title="Tout annuler">${icon('close')}</button>`;
+  }
+}
+
 /* ------------------------------- Miniatures tirées des épisodes ------------------------------- */
 const ThumbGen = {
   queue: [], busy: false, failed: new Set(), video: null,
@@ -689,7 +821,7 @@ const ThumbGen = {
     document.querySelectorAll('[data-thumb-ep]').forEach(el => {
       const id = el.dataset.thumbEp;
       const f = findEp(id);
-      if (f && !f.ep.thumb && !this.failed.has(id) && !this.queue.includes(id)) this.queue.push(id);
+      if (f && !f.ep.thumb && isLocal(f.ep) && !this.failed.has(id) && !this.queue.includes(id)) this.queue.push(id);
     });
     this.next();
   },
@@ -700,7 +832,7 @@ const ThumbGen = {
     const id = this.queue.shift();
     try {
       const f = findEp(id);
-      if (f && !f.ep.thumb) {
+      if (f && !f.ep.thumb && isLocal(f.ep)) {
         const data = await this.grab(f.ep);
         const ep = await api.saveThumb(id, data);
         if (ep && ep.thumb) {
@@ -754,6 +886,13 @@ document.addEventListener('click', e => {
   const arrow = t.closest('.row-arrow');
   if (arrow) { const sc = arrow.parentElement.querySelector('.row-scroll'); sc.scrollBy({ left: (arrow.classList.contains('left') ? -1 : 1) * sc.clientWidth * 0.85 }); return; }
   if (d.playAnime) { e.stopPropagation(); playAnime(d.playAnime); return; }
+  if (d.dlEp) { e.stopPropagation(); startDownload([d.dlEp]); return; }
+  if (d.cancelDl) { e.stopPropagation(); api.cancelDownload(d.cancelDl === '*' ? null : d.cancelDl).then(s => { S.downloads = s; render(false); }); return; }
+  if (d.action === 'dl-season') { const s = animeById(d.id).seasons[+d.season]; startDownload(s.episodes.filter(x => canDownload(x) && !dlCurrent(x.id) && !isQueued(x.id)).map(x => x.id)); return; }
+  if (d.action === 'del-watched') { const s = animeById(d.id).seasons[+d.season]; confirmDelete(s.episodes.filter(x => isLocal(x) && isWatched(x))); return; }
+  if (d.action === 'catalog-refresh') { toast('Lecture du catalogue…', 8000); catalogAction(() => api.refreshCatalog(), () => `Catalogue : ${plural(S.catalog.animes || 0, 'animé', 'animés')}, ${plural(S.catalog.episodes || 0, 'épisode', 'épisodes')}`); return; }
+  if (d.action === 'catalog-repo') { const v = $('#catalogRepo').value; toast('Lecture du catalogue…', 8000); catalogAction(() => api.setCatalogRepo(v), () => (S.catalog.repo ? `Catalogue : ${plural(S.catalog.animes || 0, 'animé', 'animés')}` : 'Catalogue désactivé')); return; }
+  if (d.action === 'dl-dir') { catalogAction(() => api.chooseDownloadDir(), () => 'Dossier de téléchargement changé'); return; }
   if (d.toggleList) { e.stopPropagation(); toggleList(d.toggleList); return; }
   if (d.animeMenu) { e.stopPropagation(); const r = b.getBoundingClientRect(); animeMenu(animeById(d.animeMenu), r.left, r.bottom + 4); return; }
   if (d.go) { go(d.go); return; }
@@ -794,7 +933,7 @@ document.addEventListener('click', e => {
     return;
   }
   if (b.id === 'moreSyn') { const s = $('#synopsis'); s.classList.toggle('open'); b.textContent = s.classList.contains('open') ? 'Moins de détails' : 'Plus de détails'; return; }
-  if (d.ep) { Player.open(d.ep); return; }
+  if (d.ep) { Player.open(d.ep); return; } // pas téléchargé : Player.open propose de le télécharger
   if (d.anime) { go('anime', { id: d.anime }); }
 });
 document.addEventListener('contextmenu', e => {
@@ -861,6 +1000,7 @@ const App = {
   subChoice: {},
   audioChoice: {},
   toast,
+  askDownload(id) { const f = findEp(id); if (f) askDownload(f); },
   replaceAnime: a => { const i = S.animes.findIndex(x => x.id === a.id); if (i >= 0) S.animes[i] = a; },
   addLocalStats(animeId, s) {
     if (!s) return;
@@ -922,6 +1062,22 @@ const App = {
     softRender();
   });
   api.onLibraryReplaced(list => { S.animes = list; softRender(); });
+  // téléchargements : pourcentage mis à jour sur place, nouvelle page quand la file change
+  let dlKey = '';
+  api.onDownloadState(st => {
+    S.downloads = st;
+    const key = `${st.current ? st.current.epId : ''}|${st.queue.join(',')}`;
+    if (key !== dlKey) { dlKey = key; softRender(); }
+    updateDownloadCards();
+  });
+  api.onDownloadDone(r => {
+    const f = findEp(r.epId);
+    const name = f ? `${f.anime.title} ${epCode(f.season, f.ep)}` : 'Épisode';
+    if (r.error) toast(`${name} : échec du téléchargement (${r.error})`, 6000);
+    else if (!r.cancelled) toast(`${name} téléchargé`);
+  });
+  api.onCatalogInfo(c => { S.catalog = c; if (route.name === 'settings') softRender(); });
+  updateDownloadCards();
   // Launcher Ednid Factory : thème commun, compte, « Reprendre »
   if (window.ednid && window.EdnidUI) {
     EdnidUI.init({ accentVars: ['--accent', '--accent2'], accountEl: document.getElementById('ednidAccount') });

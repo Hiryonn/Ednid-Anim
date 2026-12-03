@@ -69,6 +69,17 @@ const Player = {
   async open(epId, opts = {}) {
     const f = findEp(epId);
     if (!f) return;
+    // un épisode du catalogue se télécharge avant d'être regardé
+    if (f.ep.local === false) {
+      if (this.ep && !this.el.classList.contains('hidden')) {
+        this.video.pause();
+        this.hideNext();
+        document.getElementById('spinner').classList.add('hidden');
+        this.showMsg('Épisode pas encore téléchargé', `${epCode(f.season, f.ep)} — ${epTitle(f.ep)} n'est pas sur ton PC.`,
+          `<button class="btn grey" onclick="Player.close()">Retour</button>${f.ep.remote ? `<button class="btn primary" onclick="Player.close();App.askDownload('${f.ep.id}')">Télécharger</button>` : ''}`);
+      } else App.askDownload(epId);
+      return;
+    }
     if (this.ep) this.saveProgress(true);
     this.ctx = f;
     this.ep = f.ep;

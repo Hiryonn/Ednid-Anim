@@ -54,6 +54,18 @@ contextBridge.exposeInMainWorld('api', {
   chooseImage: (animeId, kind) => call('anime:image', animeId, kind),
   setSkip: (animeId, skip) => call('anime:skip', animeId, skip),
 
+  // catalogue en ligne : télécharger / supprimer des épisodes
+  refreshCatalog: () => call('catalog:refresh'),
+  setCatalogRepo: repo => call('catalog:setRepo', repo),
+  chooseDownloadDir: () => call('catalog:chooseDir'),
+  download: ids => call('dl:start', ids),
+  cancelDownload: id => call('dl:cancel', id),
+  deleteEpisodes: ids => call('episode:delete', ids),
+  forgetAnime: id => call('anime:forget', id),
+  onDownloadState: fn => on('dl:state', fn),
+  onDownloadDone: fn => on('dl:done', fn),
+  onCatalogInfo: fn => on('catalog:info', fn),
+
   onAnimeUpdated: fn => on('anime:updated', fn),
   onLibraryReplaced: fn => on('library:replaced', fn),
   onScanProgress: fn => on('scan:progress', fn),
