@@ -1,7 +1,7 @@
 // Compresse les épisodes d'un dossier en H.265 (HEVC) avant de les mettre dans le catalogue en ligne.
 //   node tools/compresser.js "<dossier de l'animé>" [--rapide] [--crf 24] [--oui]
 // Les originaux ne sont JAMAIS modifiés ni supprimés : les fichiers compressés vont dans
-// « Documents/Ednid Anime/À publier/<animé>/ » (ou --sortie <dossier>), nommés S01E01.mp4, S01E02.mp4…
+// « Documents/AniWatch/À publier/<animé>/ » (Documents/Ednid Anime s'il existe déjà) (ou --sortie <dossier>), nommés S01E01.mp4, S01E02.mp4…
 // prêts à joindre à une Release GitHub.
 // --rapide : encodage par la carte graphique (AMD, NVIDIA ou Intel), ~6× plus rapide, un peu moins efficace.
 'use strict';
@@ -86,8 +86,10 @@ const ask = q => new Promise(r => { const rl = readline.createInterface({ input:
   if (!dir || !fs.existsSync(dir)) { console.log('Utilisation : node tools/compresser.js "<dossier de l\'animé>" [--rapide] [--crf 24] [--oui]'); process.exit(1); }
   const ff = findFfmpeg();
   if (!ff) { console.log("ffmpeg introuvable. Installe-le (winget install Gyan.FFmpeg) ou indique son chemin dans la variable FFMPEG."); process.exit(1); }
+  const legacy = path.join(os.homedir(), 'Documents', 'Ednid Anime'); // ancien nom d'AniWatch
+  const docsDir = fs.existsSync(legacy) ? legacy : path.join(os.homedir(), 'Documents', 'AniWatch');
   // hors du dossier des animés, pour que le logiciel ne les compte pas en double
-  const outDir = path.join(opt('--sortie', path.join(os.homedir(), 'Documents', 'Ednid Anime', 'À publier')), path.basename(path.resolve(dir)));
+  const outDir = path.join(opt('--sortie', path.join(docsDir, 'À publier')), path.basename(path.resolve(dir)));
   const files = fs.readdirSync(dir).filter(f => episodes.isVideo(f)).map(f => path.join(dir, f));
   if (!files.length) { console.log('Aucune vidéo dans ce dossier.'); process.exit(1); }
   // numérotation des épisodes (même règle que le logiciel)

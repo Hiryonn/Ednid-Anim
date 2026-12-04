@@ -17,6 +17,14 @@ const catalog = require('./src/catalog'); // épisodes à télécharger (Release
 app.commandLine.appendSwitch('enable-blink-features', 'AudioVideoTracks');
 app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport');
 
+// AniWatch s'appelait « Ednid Anime » : si ses données existent déjà, on continue à s'en servir
+// (bibliothèque, progression, réglages, épisodes téléchargés). Doit précéder le verrou d'instance.
+const LEGACY_NAME = 'Ednid Anime';
+const legacyUserData = path.join(app.getPath('appData'), LEGACY_NAME);
+if (fs.existsSync(legacyUserData)) app.setPath('userData', legacyUserData);
+const legacyDocs = path.join(app.getPath('documents'), LEGACY_NAME);
+const docsDir = () => (fs.existsSync(legacyDocs) ? legacyDocs : path.join(app.getPath('documents'), 'AniWatch'));
+
 protocol.registerSchemesAsPrivileged([{
   scheme: 'media',
   privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true, bypassCSP: true },
@@ -234,7 +242,7 @@ function buildAnime(found, old, remote = new Map(), localSet = null) {
 }
 
 const isInside = (p, dir) => { const rel = path.relative(path.resolve(dir), path.resolve(p)); return !rel.startsWith('..') && !path.isAbsolute(rel); };
-const downloadDir = () => store.settings.downloadDir || path.join(app.getPath('documents'), 'Ednid Anime', 'Animés');
+const downloadDir = () => store.settings.downloadDir || path.join(docsDir(), 'Animés');
 
 let scanning = null;
 async function scanAll() {
@@ -848,7 +856,7 @@ function createWindow() {
     minWidth: 1000,
     minHeight: 640,
     backgroundColor: process.env.EDNID_THEME === 'light' ? '#f4f4f6' : '#000000',
-    title: 'Ednid Anime',
+    title: 'AniWatch',
     autoHideMenuBar: true,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },

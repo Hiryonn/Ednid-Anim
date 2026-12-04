@@ -1,6 +1,6 @@
-# Ednid Anime
+# AniWatch
 
-Ednid Anime est un lecteur d'animés local façon Crunchyroll, fait pour la suite Ednid Factory. Tu lui donnes ton dossier d'animés : il les range en séries, saisons et épisodes, récupère les affiches et résumés, et se souvient d'où tu en es.
+AniWatch (anciennement Ednid Anime) est un lecteur d'animés local façon Crunchyroll, fait pour la suite Ednid Factory. Tu lui donnes ton dossier d'animés : il les range en séries, saisons et épisodes, récupère les affiches et résumés, et se souvient d'où tu en es.
 
 ## Lancer le logiciel
 
@@ -71,8 +71,8 @@ Animés/
 - Les épisodes ne sont pas livrés avec le logiciel : ils sont rangés dans les Releases d'un dépôt GitHub, **une Release par animé** (nom de la Release = nom de l'animé, fichiers joints = épisodes `S01E01.mp4`, `S01E02.mp4`…). Aucun dépôt n'est réglé par défaut : indique le tien (`propriétaire/dépôt`) dans *Réglages → Épisodes en ligne*.
 - Les épisodes du catalogue apparaissent grisés avec un bouton de téléchargement et leur taille. Il faut les télécharger avant de les regarder (un à la fois, progression en bas à droite, annulable). *Tout télécharger* par saison, ou clic droit → *Télécharger*.
 - Une fois vus : clic droit → *Supprimer du PC*, ou *Supprimer les vus* sur la saison. La miniature, le titre et la progression restent ; un épisode du catalogue peut être retéléchargé. Un fichier hors catalogue va à la Corbeille.
-- Les épisodes téléchargés vont dans `Documents\Ednid Anime\Animés\<animé>` (modifiable).
-- **Compresser avant de publier** : glisse le dossier d'un animé sur `compresser-episodes.bat`. Les épisodes sont réencodés en H.265 (4 à 5 fois plus petits, qualité quasi identique) dans `Documents\Ednid Anime\À publier\<animé>`, nommés `S01E01.mp4`… Les originaux ne sont jamais touchés. Mode 2 = carte graphique, bien plus rapide.
+- Les épisodes téléchargés vont dans `Documents\AniWatch\Animés\<animé>` (modifiable ; `Documents\Ednid Anime\…` si ce dossier existait déjà).
+- **Compresser avant de publier** : glisse le dossier d'un animé sur `compresser-episodes.bat`. Les épisodes sont réencodés en H.265 (4 à 5 fois plus petits, qualité quasi identique) dans `Documents\AniWatch\À publier\<animé>` (ou `Documents\Ednid Anime\…` s'il existe), nommés `S01E01.mp4`… Les originaux ne sont jamais touchés. Mode 2 = carte graphique, bien plus rapide.
 
 **Ma liste et stats**
 - *Ma liste* (favoris) et *Historique* par jour.
@@ -80,7 +80,7 @@ Animés/
 
 **Regarder ensemble**
 - Dans le lecteur, le bouton avec deux personnes (à gauche des sous-titres) ouvre une séance. Tes amis ont alors « Regarder avec » sur ta carte de profil Midcord, dans le salon vocal et dans le launcher.
-- Leur Ednid Anime ouvre le même épisode, pris dans **leur** bibliothèque : même fiche AniList (le nom du dossier peut être différent), sinon même titre, même saison, même numéro.
+- Leur AniWatch ouvre le même épisode, pris dans **leur** bibliothèque : même fiche AniList (le nom du dossier peut être différent), sinon même titre, même saison, même numéro.
 - Lecture, pause, avance et épisode suivant sont partagés : n'importe qui peut les faire, tout le monde suit, avec un petit message « Ami a mis en pause ».
 - Si un ami n'a pas l'épisode, sa vidéo se met en pause et un bandeau le lui dit. Il reprend dès l'épisode suivant qu'il possède.
 - Le même bouton arrête la séance pour toi.
@@ -102,11 +102,11 @@ Animés/
 
 ## Données
 
-Tout est stocké en local dans `%APPDATA%\Ednid Anime\data` : bibliothèque, progression, stats, réglages, images et sous-titres extraits. Tes fichiers vidéo ne sont jamais modifiés.
+Tout est stocké en local dans `%APPDATA%\AniWatch\data` : bibliothèque, progression, stats, réglages, images et sous-titres extraits. Si `%APPDATA%\Ednid Anime` existe (installé avant le changement de nom), AniWatch continue d'utiliser ce dossier : rien n'est perdu. Tes fichiers vidéo ne sont jamais modifiés.
 
 ## Ednid Factory
 
-Le workflow `.github/workflows/release.yml` (modèle commun d'Ednid Factory) publie `Ednid-Anime-win.zip` dans la Release à chaque tag `v1.0.4`, `v1.0.5`… Le tag doit correspondre à la version de `package.json`, sinon la publication s'arrête. Le plus simple : double-clique sur `publier-logiciel.bat`, qui fait tout, y compris la mise à jour du catalogue du launcher (le dossier `ednid-factory` doit être à côté de celui-ci).
+Le workflow `.github/workflows/release.yml` (modèle commun d'Ednid Factory) publie `AniWatch-win.zip` dans la Release à chaque tag `v1.0.4`, `v1.0.5`… Le tag doit correspondre à la version de `package.json`, sinon la publication s'arrête. Le plus simple : double-clique sur `publier-logiciel.bat`, qui fait tout, y compris la mise à jour du catalogue du launcher (le dossier `ednid-factory` doit être à côté de celui-ci).
 
 ### Relié au launcher
 

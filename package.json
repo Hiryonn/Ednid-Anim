@@ -1,6 +1,6 @@
 {
-  "name": "ednid-anime",
-  "productName": "Ednid Anime",
+  "name": "aniwatch",
+  "productName": "AniWatch",
   "version": "1.3.0",
   "description": "Lecteur d'animés local façon Crunchyroll : fiches AniList, reprise, sous-titres, passer l'opening, épisode suivant, stats.",
   "main": "main.js",
@@ -17,18 +17,18 @@
   },
   "build": {
     "appId": "com.ednidfactory.anime",
-    "productName": "Ednid Anime",
+    "productName": "AniWatch",
     "directories": { "buildResources": "build", "output": "dist" },
     "files": ["main.js", "preload.js", "src/**", "renderer/**", "assets/icon.png"],
     "asarUnpack": ["src/mkv.js", "src/mkv-worker.js"],
     "win": { "target": ["nsis", "portable"], "icon": "build/icon.ico" },
-    "portable": { "artifactName": "Ednid-Anime-Portable.exe" },
+    "portable": { "artifactName": "AniWatch-Portable.exe" },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
-      "shortcutName": "Ednid Anime"
+      "shortcutName": "AniWatch"
     },
     "mac": { "target": "dmg", "icon": "build/icon.png" },
     "linux": { "target": "AppImage", "icon": "build/icon.png" }

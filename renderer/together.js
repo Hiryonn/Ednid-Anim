@@ -1,10 +1,10 @@
 'use strict';
 /* global S, Player, App, findEp, flatEps, epCode, epTitle, icon, EdnidLive, toast */
 /* =====================================================================
- *  Ednid Anime — Regarder ensemble
+ *  AniWatch — Regarder ensemble
  *
  *  Le bouton « Regarder ensemble » du lecteur ouvre un salon. Tes amis ont
- *  alors « Regarder avec » (Midcord, salon vocal, launcher) : leur Ednid Anime
+ *  alors « Regarder avec » (Midcord, salon vocal, launcher) : leur AniWatch
  *  ouvre le même épisode, pris dans LEUR bibliothèque (même fiche AniList, ou
  *  même titre, même saison, même numéro). Lecture, pause, avance et épisode
  *  suivant sont partagés : n'importe qui peut les faire, tout le monde suit.

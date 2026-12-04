@@ -225,7 +225,7 @@ function emptyLibrary() {
   const hasRoots = S.settings.roots.length > 0;
   return `<div class="empty"><div class="empty-box">
     <div class="empty-mark">${icon('play')}</div>
-    <h1>${hasRoots ? 'Aucun animé trouvé' : 'Bienvenue sur Ednid Anime'}</h1>
+    <h1>${hasRoots ? 'Aucun animé trouvé' : 'Bienvenue sur AniWatch'}</h1>
     <p>${hasRoots ? "Aucune vidéo n'a été trouvée dans tes dossiers. Vérifie qu'ils sont rangés comme ci-dessous, puis actualise." : 'Choisis le dossier où sont rangés tes animés. Chaque sous-dossier devient un animé, avec ses saisons et ses épisodes.'}</p>
     <div class="tree"><span class="d">Animés/</span><br>&nbsp;├─ <span class="d">Frieren/</span><br>&nbsp;│&nbsp;&nbsp;├─ <span class="d">Saison 1/</span>&nbsp; Frieren - 01.mkv, Frieren - 02.mkv…<br>&nbsp;│&nbsp;&nbsp;├─ <span class="d">Saison 2/</span><br>&nbsp;│&nbsp;&nbsp;└─ <span class="d">Films/</span><br>&nbsp;└─ <span class="d">Spy x Family/</span>&nbsp; S01E01.mp4, S01E02.mp4…</div>
     <div class="hero-actions" style="justify-content:center">
@@ -506,7 +506,7 @@ const sw = (key, on) => `<button class="switch${on ? ' on' : ''}" data-switch="$
 function renderSettings() {
   const st = S.settings;
   const sel = (key, val, opts) => `<div class="select"><select data-setting="${key}">${opts.map(([v, l]) => `<option value="${v}"${String(val) === String(v) ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`;
-  return `<div class="page settings"><h1 class="page-title">Réglages</h1><p class="page-sub">Ednid Anime ${esc(S.version)} · Ednid Factory</p>
+  return `<div class="page settings"><h1 class="page-title">Réglages</h1><p class="page-sub">AniWatch ${esc(S.version)} · Ednid Factory</p>
     <div class="set-group"><h3>Mes dossiers d'animés</h3>
       ${st.roots.map(r => `<div class="folder-row">${icon('folder')}<div class="p" title="${esc(r)}">${esc(r)}</div><button class="btn ghost small" data-remove-root="${esc(r)}">${icon('trash')}Retirer</button></div>`).join('') || '<p class="note" style="padding:10px 0">Aucun dossier pour le moment.</p>'}
       <div style="display:flex;gap:10px;padding:16px 0"><button class="btn primary small" data-action="add-root">${icon('plus')}Ajouter un dossier</button><button class="btn grey small" data-action="add-files">${icon('play')}Ajouter des épisodes</button><button class="btn grey small" data-action="rescan">${icon('refresh')}Actualiser la bibliothèque</button></div>
@@ -518,7 +518,7 @@ function renderSettings() {
       const onDisk = all.filter(e => isLocal(e) && e.remote);
       const used = onDisk.reduce((n, e) => n + ((e.probe && e.probe.size) || (e.remote && e.remote.size) || 0), 0);
       return `<div class="set-group"><h3>Épisodes en ligne</h3>
-      <p class="note" style="margin:0 0 12px">Les épisodes ne sont pas livrés avec Ednid Anime : ils sont rangés dans les Releases d'un dépôt GitHub (une Release par animé). Tu télécharges seulement ceux que tu veux regarder, et tu les supprimes du PC une fois vus : la fiche, les miniatures et ta progression restent.</p>
+      <p class="note" style="margin:0 0 12px">Les épisodes ne sont pas livrés avec AniWatch : ils sont rangés dans les Releases d'un dépôt GitHub (une Release par animé). Tu télécharges seulement ceux que tu veux regarder, et tu les supprimes du PC une fois vus : la fiche, les miniatures et ta progression restent.</p>
       <div class="set-row"><div class="lbl"><b>Dépôt du catalogue</b><span>${c.error ? `<span style="color:var(--bad,#ff6b6b)">${esc(c.error)}</span>` : c.repo ? `${plural(c.animes || 0, 'animé', 'animés')}, ${plural(c.episodes || 0, 'épisode', 'épisodes')} disponibles` : 'Aucun : seulement tes dossiers. Indique un dépôt (propriétaire/dépôt) pour voir ses épisodes.'}</span></div>
         <div style="display:flex;gap:8px"><input class="field" id="catalogRepo" value="${esc(S.settings.catalogRepo || '')}" placeholder="propriétaire/dépôt" style="width:240px"><button class="btn grey small" data-action="catalog-repo">Valider</button><button class="btn ghost small square" data-action="catalog-refresh" title="Relire le catalogue">${icon('refresh')}</button></div></div>
       <div class="set-row"><div class="lbl"><b>Dossier des téléchargements</b><span title="${esc(c.downloadDir || '')}">${esc(c.downloadDir || '')}${onDisk.length ? ` · ${plural(onDisk.length, 'épisode', 'épisodes')}, ${esc(fmtSize(used))}` : ''}</span></div><button class="btn grey small" data-action="dl-dir">${icon('folder')}Changer</button></div>
@@ -766,7 +766,7 @@ function confirmDelete(eps) {
   const others = list.filter(e => !e.remote).length;
   const size = list.reduce((n, e) => n + ((e.probe && e.probe.size) || 0), 0);
   const m = modal(list.length > 1 ? `Supprimer ${list.length} épisodes du PC ?` : 'Supprimer cet épisode du PC ?',
-    `<p style="margin-top:0">${size ? `Cela libère environ <b>${esc(fmtSize(size))}</b>. ` : ''}La miniature, le titre et ta progression restent visibles dans Ednid Anime.</p>
+    `<p style="margin-top:0">${size ? `Cela libère environ <b>${esc(fmtSize(size))}</b>. ` : ''}La miniature, le titre et ta progression restent visibles dans AniWatch.</p>
     <p class="note">${others ? `${others === list.length ? 'Ces fichiers ne sont' : `${plural(others, 'fichier n’est', 'fichiers ne sont')}`} pas dans le catalogue en ligne : ils vont à la Corbeille de Windows (vide-la pour libérer la place).` : 'Ces épisodes sont dans le catalogue en ligne : tu pourras les retélécharger quand tu veux.'}</p>`,
     `<button class="btn grey" data-close>Annuler</button><button class="btn primary" id="delOk">${icon('trash')}Supprimer</button>`);
   m.querySelector('#delOk').onclick = async () => {

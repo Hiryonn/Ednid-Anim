@@ -102,7 +102,7 @@ const Player = {
 
     document.getElementById('pAnime').textContent = f.anime.title;
     document.getElementById('pEp').textContent = `${epCode(f.season, f.ep)} — ${epTitle(f.ep)}`;
-    document.title = `${f.anime.title} · ${epCode(f.season, f.ep)} — Ednid Anime`;
+    document.title = `${f.anime.title} · ${epCode(f.season, f.ep)} — AniWatch`;
     App.ednidEpisode(f);
     document.getElementById('pNext').disabled = !nextEpisode(epId);
     document.getElementById('pMarks').innerHTML = '';
@@ -169,7 +169,7 @@ const Player = {
     this.subs.set(null);
     this.el.classList.add('hidden');
     document.body.classList.remove('playing');
-    document.title = 'Ednid Anime';
+    document.title = 'AniWatch';
     const animeId = this.ctx && this.ctx.anime.id;
     this.ep = null; this.ctx = null;
     if (window.ednid) window.ednid.presence(null);

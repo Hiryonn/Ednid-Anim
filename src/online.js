@@ -8,7 +8,7 @@ const ANISKIP = 'https://api.aniskip.com/v2/skip-times';
 // deux chemins réseau : celui de Chromium (proxy du système) puis celui de Node, au cas où l'un est bloqué
 let fetchers = [(...a) => fetch(...a)];
 function setFetch(...fns) { fetchers = fns.filter(Boolean); }
-const UA = 'EdnidAnime/1.0 (+https://github.com/Hiryonn/Ednid-Anime)';
+const UA = 'AniWatch/1.0 (+https://github.com/Hiryonn/Ednid-Anim)';
 
 async function fetchAny(url, opts = {}, accept = r => r.ok || r.status === 404 || r.status === 429) {
   let lastErr = null, lastRes = null;
