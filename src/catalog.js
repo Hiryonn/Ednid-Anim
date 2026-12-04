@@ -7,7 +7,8 @@
 const path = require('path');
 const episodes = require('./episodes');
 
-const DEFAULT_REPO = 'Hiryonn/Ednid-Anime-Episodes';
+// Aucun dépôt par défaut : chacun indique le sien dans Réglages → Épisodes en ligne.
+const DEFAULT_REPO = '';
 
 // « owner/repo » ou une adresse github.com/owner/repo → « owner/repo » (sinon '')
 function normRepo(s) {

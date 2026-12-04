@@ -68,7 +68,7 @@ Animés/
 - Carte *Épisode suivant* avec compte à rebours 15 s avant la fin, enchaînement automatique.
 
 **Épisodes en ligne (télécharger, puis supprimer une fois vus)**
-- Les épisodes ne sont pas livrés avec le logiciel : ils sont rangés dans les Releases d'un dépôt GitHub, **une Release par animé** (nom de la Release = nom de l'animé, fichiers joints = épisodes `S01E01.mp4`, `S01E02.mp4`…). Dépôt par défaut : `Hiryonn/Ednid-Anime-Episodes`, modifiable dans *Réglages → Épisodes en ligne*.
+- Les épisodes ne sont pas livrés avec le logiciel : ils sont rangés dans les Releases d'un dépôt GitHub, **une Release par animé** (nom de la Release = nom de l'animé, fichiers joints = épisodes `S01E01.mp4`, `S01E02.mp4`…). Aucun dépôt n'est réglé par défaut : indique le tien (`propriétaire/dépôt`) dans *Réglages → Épisodes en ligne*.
 - Les épisodes du catalogue apparaissent grisés avec un bouton de téléchargement et leur taille. Il faut les télécharger avant de les regarder (un à la fois, progression en bas à droite, annulable). *Tout télécharger* par saison, ou clic droit → *Télécharger*.
 - Une fois vus : clic droit → *Supprimer du PC*, ou *Supprimer les vus* sur la saison. La miniature, le titre et la progression restent ; un épisode du catalogue peut être retéléchargé. Un fichier hors catalogue va à la Corbeille.
 - Les épisodes téléchargés vont dans `Documents\Ednid Anime\Animés\<animé>` (modifiable).
