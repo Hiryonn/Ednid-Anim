@@ -11,6 +11,8 @@ const { Worker } = require('worker_threads');
 const episodes = require('./src/episodes');
 const subs = require('./src/subs');
 const online = require('./src/online');
+const translate = require('./src/translate');
+const frtitles = require('./src/frtitles');
 const catalog = require('./src/catalog'); // épisodes à télécharger (Releases GitHub, une par animé)
 
 // Pistes audio multiples (VO / VF) dans les .mkv, et HEVC quand la carte graphique le permet
@@ -43,8 +45,9 @@ const store = {
     catalogRepo: catalog.DEFAULT_REPO, downloadDir: null,
   },
   catalog: { repo: '', fetchedAt: 0, releases: [], error: null },
+  translations: {}, // titres français (Wikidata) et résumés traduits, par id AniList
 };
-const FILES = { library: 'library.json', progress: 'progress.json', stats: 'stats.json', lists: 'lists.json', settings: 'settings.json', catalog: 'catalog.json' };
+const FILES = { library: 'library.json', progress: 'progress.json', stats: 'stats.json', lists: 'lists.json', settings: 'settings.json', catalog: 'catalog.json', translations: 'translations.json' };
 
 /* --------------------------------- Stockage --------------------------------- */
 function loadAll() {
@@ -317,7 +320,8 @@ async function applyMeta(a, media) {
   const m = online.summarize(media);
   a.meta = m;
   a.anilistId = m.id;
-  a.title = m.title || a.title;
+  if (!a.customTitle) a.title = m.title || a.title;
+  await frenchify(a);
   a.metaTried = Date.now();
   a.metaError = null;
   a.metaRetryAt = null;
@@ -336,6 +340,30 @@ async function applyMeta(a, media) {
     s.anilist = sm ? { id: sm.id, idMal: sm.idMal || null, episodes: sm.episodes || null, title: sm.title.userPreferred || sm.title.romaji, episodesInfo: online.summarize(sm).episodesInfo } : null;
     await applySeasonEpisodes(a, s);
   }
+}
+
+// Titre français officiel (Wikidata, sinon le titre d'AniList) et résumé traduit en français
+async function frenchify(a) {
+  const m = a.meta;
+  if (!m || !a.anilistId) return false;
+  let changed = false;
+  try {
+    const r = await frtitles.lookup(store.translations, [{ id: a.anilistId, title: { english: m.titleEnglish, romaji: m.titleRomaji } }]);
+    const fr = r.titles.get(a.anilistId) || '';
+    if ((m.titleFrench || '') !== fr) { m.titleFrench = fr; changed = true; }
+    if (r.added) save('translations');
+  } catch { /* hors ligne : on réessaiera */ return changed; }
+  try {
+    const src = m.synopsisEn || m.synopsis;
+    if (src) {
+      const r = await translate.toFrench(store.translations, a.anilistId, src);
+      if (!r.cached) save('translations');
+      if (r.fr && m.synopsis !== r.fr) { m.synopsisEn = src; m.synopsis = r.fr; changed = true; }
+    }
+  } catch { return changed; }
+  if (!a.customTitle && m.titleFrench && a.title !== m.titleFrench) { a.title = m.titleFrench; changed = true; }
+  m.frAt = Date.now();
+  return changed;
 }
 
 async function applySeasonEpisodes(a, s) {
@@ -818,6 +846,7 @@ function registerIpc() {
     const a = animeById(animeId);
     if (!a) return null;
     a.title = String(title || '').trim().slice(0, 200) || a.title;
+    a.customTitle = true; // un nom choisi à la main n'est plus remplacé par le titre français
     save('library');
     return a;
   });
@@ -882,6 +911,8 @@ app.whenReady().then(async () => {
   if (!gotLock) return;
   if (process.platform === 'win32') app.setAppUserModelId('com.ednidfactory.anime');
   online.setFetch((...a) => net.fetch(...a), typeof fetch === 'function' ? (...a) => fetch(...a) : null);
+  translate.setFetch((...a) => net.fetch(...a));
+  frtitles.setFetch((...a) => net.fetch(...a));
   DATA_DIR = path.join(app.getPath('userData'), 'data');
   IMG_DIR = path.join(DATA_DIR, 'images');
   THUMB_DIR = path.join(DATA_DIR, 'miniatures');
@@ -900,6 +931,11 @@ app.whenReady().then(async () => {
       // puis le catalogue en ligne (épisodes à télécharger)
       if (await refreshCatalog(false)) send('library:replaced', await scanAll());
       send('catalog:info', catalogInfo());
+      // fiches déjà téléchargées : titres et résumés en français (une seule fois)
+      for (const a of animes()) {
+        if (!a.meta || a.meta.frAt) continue;
+        if (await frenchify(a)) { save('library'); send('anime:updated', a); }
+      }
     } catch (err) { console.error('Scan :', err); }
   });
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
