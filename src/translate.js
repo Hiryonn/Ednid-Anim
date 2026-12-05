@@ -69,4 +69,59 @@ async function toFrench(cache, id, text) {
   return { fr, cached: false };
 }
 
-module.exports = { setFetch, toFrench, chunks, hash };
+// Rôles de l'équipe les plus courants : traduits à la main (la traduction automatique les rate)
+const ROLES = {
+  'Original Creator': 'Auteur original', 'Original Story': 'Histoire originale', 'Director': 'Réalisation',
+  'Chief Director': 'Réalisation en chef', 'Assistant Director': 'Réalisation adjointe', 'Episode Director': "Réalisation d'épisode",
+  'Series Composition': 'Composition de la série', 'Script': 'Scénario', 'Screenplay': 'Scénario',
+  'Character Design': 'Character design', 'Original Character Design': 'Character design original',
+  'Music': 'Musique', 'Animation Director': "Direction de l'animation", 'Chief Animation Director': "Direction de l'animation en chef",
+  'Art Director': 'Direction artistique', 'Sound Director': 'Direction du son', 'Director of Photography': 'Direction de la photographie',
+  'Producer': 'Production', 'Executive Producer': 'Production exécutive', 'Animation Producer': "Production de l'animation",
+  'Storyboard': 'Storyboard', 'Key Animation': 'Animation clé', 'Main Animator': 'Animateur principal', 'Editing': 'Montage',
+  'Color Design': 'Couleurs', '3D Director': 'Direction 3D', 'CG Director': 'Direction CG', 'Background Art': 'Décors',
+  'Prop Design': 'Design des accessoires', 'Mechanical Design': 'Design mécanique', 'Monster Design': 'Design des monstres',
+  'Theme Song Performance': 'Interprète du générique', 'Theme Song Lyrics': 'Paroles du générique',
+  'Theme Song Composition': 'Composition du générique', 'Theme Song Arrangement': 'Arrangement du générique',
+  'Insert Song Performance': "Interprète d'une chanson", 'Planning': 'Planification', 'Setting': 'Univers',
+  'Action Animation Director': "Direction de l'animation d'action", 'Sub Character Design': 'Character design secondaire',
+};
+// « Theme Song Performance (OP) » -> « Interprète du générique (début) » ; null si inconnu
+function roleFr(role) {
+  const m = /^(.*?)\s*(\(([^)]*)\))?$/.exec(String(role || '').trim());
+  const base = ROLES[m[1]];
+  if (!base) return null;
+  if (!m[3]) return base;
+  const extra = m[3].replace(/^OP\b/i, 'début').replace(/^ED\b/i, 'fin').replace(/\beps?\b\.?\s*/i, 'ép. ');
+  return `${base} (${extra})`;
+}
+
+/**
+ * Mots courts (thèmes, rôles de l'équipe) traduits en une requête, gardés dans cache['x:' + mot].
+ * Renvoie Map mot -> traduction (le mot d'origine si la traduction échoue).
+ */
+async function terms(cache, words) {
+  const out = new Map();
+  const todo = [];
+  for (const w of new Set(words.map(x => String(x || '').trim()).filter(Boolean))) {
+    const known = roleFr(w);
+    if (known) out.set(w, known);
+    else if (cache['x:' + w]) out.set(w, cache['x:' + w]);
+    else todo.push(w);
+  }
+  for (let i = 0; i < todo.length; i += 60) {
+    const part = todo.slice(i, i + 60);
+    const r = await translateChunk(part.join('\n'));
+    const lines = r.text.split('\n').map(s => s.trim());
+    if (lines.length !== part.length) continue;
+    part.forEach((w, k) => {
+      let fr = lines[k] || w;
+      fr = fr.charAt(0).toUpperCase() + fr.slice(1);
+      cache['x:' + w] = fr;
+      out.set(w, fr);
+    });
+  }
+  return { terms: out, added: todo.length > 0 };
+}
+
+module.exports = { setFetch, toFrench, terms, roleFr, chunks, hash };

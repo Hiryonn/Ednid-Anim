@@ -363,6 +363,7 @@ async function frenchify(a) {
   } catch { return changed; }
   if (!a.customTitle && m.titleFrench && a.title !== m.titleFrench) { a.title = m.titleFrench; changed = true; }
   m.frAt = Date.now();
+  m.frV = 2;
   return changed;
 }
 
@@ -933,7 +934,7 @@ app.whenReady().then(async () => {
       send('catalog:info', catalogInfo());
       // fiches déjà téléchargées : titres et résumés en français (une seule fois)
       for (const a of animes()) {
-        if (!a.meta || a.meta.frAt) continue;
+        if (!a.meta || (a.meta.frAt && a.meta.titleFrench) || (a.meta.frAt || 0) > Date.now() - 7 * 86400e3 && a.meta.frV === 2) continue;
         if (await frenchify(a)) { save('library'); send('anime:updated', a); }
       }
     } catch (err) { console.error('Scan :', err); }
