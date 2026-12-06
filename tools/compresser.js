@@ -58,13 +58,84 @@ function duration(ff, file) {
   return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : 0;
 }
 const mo = b => `${Math.round(b / 1e6)} Mo`;
+const hms = s => `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')}`;
 
-function encode(ff, enc, src, dst) {
+// Les vidéos téléchargées en streaming (HLS) sont souvent des flux MPEG-TS renommés en .mp4.
+// Leur durée affichée est fausse, et quand le téléchargeur a réessayé des morceaux, ceux-ci
+// sont collés plusieurs fois à la suite (l'épisode dure alors 3× plus longtemps et se répète
+// par blocs de 10 s). On repère les paquets vidéo identiques déjà vus pour ne garder qu'une
+// copie de chaque morceau.
+function isMpegTs(ff, file) {
+  const r = spawnSync(ff, ['-hide_banner', '-i', file], { encoding: 'utf8' });
+  return /Input #0, mpegts/.test(r.stderr || '');
+}
+function findRepeats(ff, file) {
   return new Promise((resolve, reject) => {
-    const total = duration(ff, src);
+    const p = spawn(ff, ['-hide_banner', '-v', 'error', '-i', file, '-map', '0:v:0', '-c', 'copy', '-f', 'framecrc', '-'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const rl = readline.createInterface({ input: p.stdout });
+    let tb = 1 / 90000, last = null, end = 0;
+    const seen = new Set(), runs = [];
+    rl.on('line', l => {
+      if (l.startsWith('#')) { const m = /^#tb 0: (\d+)\/(\d+)/.exec(l); if (m) tb = +m[1] / +m[2]; return; }
+      const f = l.split(',').map(s => s.trim());
+      if (f.length < 6) return;
+      const t = +f[2] * tb, key = f[4] + f[5];
+      const isNew = !seen.has(key); seen.add(key);
+      end = Math.max(end, t + +f[3] * tb);
+      if (!last || last.isNew !== isNew) { last = { isNew, start: t, n: 0 }; runs.push(last); }
+      last.n++;
+    });
+    p.on('error', reject);
+    p.on('close', () => {
+      // un bloc répété = au moins 2 s de paquets identiques à des paquets déjà vus
+      const MIN = 48;
+      const keep = [];
+      let from = 0;
+      runs.forEach((r, i) => {
+        if (r.isNew || r.n < MIN) return;
+        if (r.start > from) keep.push([from, r.start]);
+        from = runs[i + 1] ? runs[i + 1].start : end;
+      });
+      if (from < end) keep.push([from, end]);
+      const unique = keep.reduce((s, [a, b]) => s + b - a, 0);
+      resolve({ keep, unique, total: end });
+    });
+  });
+}
+// Graphe de filtres qui garde les intervalles « keep » et recolle les timestamps.
+function dedupFilter(keep, hasAudio) {
+  const n = x => x.toFixed(4);
+  const sel = keep.map(([a, b]) => `gte(t,${n(a)})*lt(t,${n(b)})`).join('+');
+  // décalage à retirer : somme des trous avant l'intervalle courant
+  let removed = 0, prev = 0;
+  const steps = keep.map(([a, b], i) => {
+    removed += a - (i ? keep[i - 1][1] : 0);
+    const term = i === 0 ? n(removed) : `gte(T,${n(a)})*${n(removed - prev)}`;
+    prev = removed;
+    return term;
+  });
+  const off = steps.join('+');
+  let g = `[0:v:0]select='${sel}',setpts='PTS-(${off})/TB'[v]`;
+  if (hasAudio) g += `;\n[0:a:0]aselect='${sel}',asetpts='PTS-(${off})/TB',aresample=async=1:min_hard_comp=0.01:first_pts=0[a]`;
+  return g;
+}
+
+function encode(ff, enc, src, dst, fix) {
+  return new Promise((resolve, reject) => {
+    const total = fix ? fix.unique : duration(ff, src);
+    const hasAudio = /Stream #\S+: Audio/.test(spawnSync(ff, ['-hide_banner', '-i', src], { encoding: 'utf8' }).stderr || '');
+    let maps, audio;
+    if (fix && fix.cut) {
+      const script = dst + '.filtres.txt';
+      fs.writeFileSync(script, dedupFilter(fix.keep, hasAudio));
+      maps = ['-filter_complex_script', script, '-map', '[v]', ...(hasAudio ? ['-map', '[a]'] : [])];
+      audio = ['-c:a', 'aac', '-b:a', '160k'];
+    } else {
+      maps = ['-map', '0:v:0', '-map', '0:a?'];
+      audio = audioIsAac(ff, src) ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-b:a', '160k'];
+    }
     const a = ['-hide_banner', '-loglevel', 'error', '-stats_period', '2', '-progress', 'pipe:1', '-y', '-i', src,
-      '-map', '0:v:0', '-map', '0:a?', ...enc.args, '-tag:v', 'hvc1', '-pix_fmt', 'yuv420p',
-      ...(audioIsAac(ff, src) ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-b:a', '160k']),
+      ...maps, ...enc.args, '-tag:v', 'hvc1', '-pix_fmt', 'yuv420p', ...audio,
       '-map_metadata', '-1', '-movflags', '+faststart', dst + '.part.mp4'];
     const p = spawn(ff, a, { stdio: ['ignore', 'pipe', 'inherit'] });
     p.stdout.on('data', d => {
@@ -73,6 +144,7 @@ function encode(ff, enc, src, dst) {
     });
     p.on('close', code => {
       process.stdout.write('\r');
+      try { fs.unlinkSync(dst + '.filtres.txt'); } catch { /* rien */ }
       if (code !== 0) { try { fs.unlinkSync(dst + '.part.mp4'); } catch { /* rien */ } return reject(new Error('ffmpeg a échoué (code ' + code + ')')); }
       fs.renameSync(dst + '.part.mp4', dst);
       resolve();
@@ -114,7 +186,17 @@ const ask = q => new Promise(r => { const rl = readline.createInterface({ input:
     if (fs.existsSync(dst)) { console.log(`${p.name} : déjà fait`); before += size; after += fs.statSync(dst).size; continue; }
     console.log(`${p.name} : ${path.basename(p.src)}`);
     const t0 = Date.now();
-    try { await encode(ff, enc, p.src, dst); } catch (err) { console.log(`   ÉCHEC : ${err.message}`); continue; }
+    let fix = null;
+    if (isMpegTs(ff, p.src)) {
+      process.stdout.write('   Flux de streaming (MPEG-TS) : recherche des morceaux en double…');
+      try {
+        fix = await findRepeats(ff, p.src);
+        fix.cut = fix.unique < fix.total - 1;
+        process.stdout.write('\r' + ' '.repeat(80) + '\r');
+        if (fix.cut) console.log(`   Morceaux répétés retirés : ${hms(fix.total)} → ${hms(fix.unique)}`);
+      } catch { fix = null; process.stdout.write('\n'); }
+    }
+    try { await encode(ff, enc, p.src, dst, fix); } catch (err) { console.log(`   ÉCHEC : ${err.message}`); continue; }
     const out = fs.statSync(dst).size;
     before += size; after += out;
     console.log(`   ${mo(size)} → ${mo(out)} (${Math.round((out / size) * 100)} %) en ${Math.round((Date.now() - t0) / 60000)} min`);
