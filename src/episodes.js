@@ -24,11 +24,19 @@ function cleanTitle(name) {
 }
 
 /* --------------------------------- Saisons -------------------------------- */
+// La saison 0 (S00E01, S00E02…) regroupe les OAV et épisodes spéciaux : elle s'appelle « OAV ».
+const OAV_NAME = 'OAV';
+const seasonFromNum = (num, folder) => (num === 0
+  ? { num: 0, name: OAV_NAME, special: true, folder }
+  : { num, name: `Saison ${num}`, special: false, folder });
+// Numéro de saison d'un fichier : celui de son nom (0 compris), sinon 1.
+const seasonNum = file => { const s = parseEpisodeName(file).season; return s == null ? 1 : s; };
+
 // Renvoie { num, name, special } ou null si le dossier ne ressemble pas à une saison.
 function seasonFromFolder(name) {
   const n = name.trim();
   let m = /^(?:s|saison|season|staffel|temporada)\s*[-_.]?\s*(\d{1,2})\b/i.exec(n) || /^(\d{1,2})(?:st|nd|rd|th|e|ème|eme)?\s*(?:saison|season)\b/i.exec(n);
-  if (m) return { num: parseInt(m[1], 10), name: `Saison ${parseInt(m[1], 10)}`, special: false };
+  if (m) { const { folder, ...info } = seasonFromNum(parseInt(m[1], 10)); return info; }
   if (/^(?:specials?|spéciaux|speciaux|sp|ova|oav|ona|extras?|bonus)$/i.test(n)) return { num: 0, name: n, special: true };
   if (/^(?:films?|movies?|le film)$/i.test(n)) return { num: 0, name: n, special: true };
   return null;
@@ -108,9 +116,8 @@ async function scanAnimeFolder(folder) {
     if (e.name.startsWith('.')) continue;
     const full = path.join(folder, e.name);
     if (e.isFile() && isVideo(e.name)) {
-      const p = parseEpisodeName(full);
-      const num = p.season || 1;
-      put(`s${num}`, { num, name: `Saison ${num}`, special: false, folder }, full);
+      const num = seasonNum(full);
+      put(num === 0 ? 'x:oav' : `s${num}`, seasonFromNum(num, folder), full);
     } else if (e.isDirectory()) {
       const files = await videosIn(full, 2);
       if (!files.length) continue;
@@ -184,12 +191,12 @@ function groupLoose(files, folder) {
 function seasonsFromLoose(files, folder) {
   const map = new Map();
   for (const f of files) {
-    const num = parseEpisodeName(f).season || 1;
+    const num = seasonNum(f);
     if (!map.has(num)) map.set(num, []);
     map.get(num).push(f);
   }
-  return [...map.entries()].sort((a, b) => a[0] - b[0])
-    .map(([num, fs]) => ({ num, name: `Saison ${num}`, special: false, folder, episodes: orderEpisodes(fs) }));
+  return [...map.entries()].sort((a, b) => ((a[0] === 0) - (b[0] === 0)) || a[0] - b[0])
+    .map(([num, fs]) => ({ ...seasonFromNum(num, folder), episodes: orderEpisodes(fs) }));
 }
 
 // Dossier choisi par l'utilisateur. On accepte :
@@ -277,4 +284,4 @@ function guessLang(tag) {
   return '';
 }
 
-module.exports = { VIDEO_EXT, isVideo, cleanTitle, titleFromFile, seasonFromFolder, parseEpisodeName, scanAnimeFolder, scanRoot, sidecarSubs, guessLang, orderEpisodes };
+module.exports = { OAV_NAME, seasonFromNum, seasonNum, VIDEO_EXT, isVideo, cleanTitle, titleFromFile, seasonFromFolder, parseEpisodeName, scanAnimeFolder, scanRoot, sidecarSubs, guessLang, orderEpisodes };

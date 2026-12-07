@@ -166,7 +166,7 @@ const ask = q => new Promise(r => { const rl = readline.createInterface({ input:
   if (!files.length) { console.log('Aucune vidéo dans ce dossier.'); process.exit(1); }
   // numérotation des épisodes (même règle que le logiciel)
   const bySeason = new Map();
-  for (const f of files) { const s = episodes.parseEpisodeName(f).season || 1; if (!bySeason.has(s)) bySeason.set(s, []); bySeason.get(s).push(f); }
+  for (const f of files) { const s = episodes.seasonNum(f); /* S00Exx (OAV) garde son 0 */ if (!bySeason.has(s)) bySeason.set(s, []); bySeason.get(s).push(f); }
   const plan = [];
   for (const [s, list] of [...bySeason].sort((a, b) => a[0] - b[0])) {
     for (const e of episodes.orderEpisodes(list)) plan.push({ src: e.path, name: `S${String(s).padStart(2, '0')}E${String(e.episode).padStart(2, '0')}.mp4` });

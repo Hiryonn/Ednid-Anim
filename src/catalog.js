@@ -62,15 +62,18 @@ function mergeCatalog(foundList, releases, dlDir) {
       const p = path.join(folder, a.file);
       remote.set(norm(p), { url: a.url, size: a.size, name: a.name, release: rel.tag });
       if (have.has(norm(p))) continue;
-      const num = episodes.parseEpisodeName(p).season || 1;
+      const num = episodes.seasonNum(p);
       if (!missing.has(num)) missing.set(num, []);
       missing.get(num).push(p);
       have.add(norm(p));
     }
     for (const [num, files] of missing) {
-      const s = f.seasons.find(x => !x.special && x.num === num);
+      // S00Exx → saison « OAV » (avec un éventuel dossier OAV déjà sur le disque)
+      const s = num === 0
+        ? f.seasons.find(x => x.special && String(x.name).toLowerCase() === episodes.OAV_NAME.toLowerCase())
+        : f.seasons.find(x => !x.special && x.num === num);
       if (s) s.episodes = episodes.orderEpisodes([...s.episodes.map(e => e.path), ...files]);
-      else f.seasons.push({ num, name: `Saison ${num}`, special: false, folder, episodes: episodes.orderEpisodes(files) });
+      else f.seasons.push({ ...episodes.seasonFromNum(num, folder), episodes: episodes.orderEpisodes(files) });
     }
     f.seasons.sort((a, b) => (a.special - b.special) || (a.num - b.num));
   }

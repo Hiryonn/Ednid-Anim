@@ -51,6 +51,15 @@ t('saisons', () => {
   t('scan : ordre épisodes', () => assert.deepStrictEqual(fr.seasons[0].episodes.map(e => e.episode), [1, 2, 10]));
   const spy = list.find(a => a.folder.endsWith('Spy x Family'));
   t('scan : saisons par nom de fichier', () => assert.deepStrictEqual(spy.seasons.map(s => [s.num, s.episodes.length]), [[1, 2], [2, 1]]));
+  t('S00 → saison OAV', () => {
+    assert.strictEqual(ep.seasonNum('S00E03.mp4'), 0);
+    assert.strictEqual(ep.seasonNum('Railgun - 03.mp4'), 1);
+    assert.deepStrictEqual(ep.seasonFromFolder('Saison 0'), { num: 0, name: 'OAV', special: true });
+  });
+  mk('Railgun OAV/S01E01.mp4'); mk('Railgun OAV/S01E02.mp4'); mk('Railgun OAV/S00E01.mp4'); mk('Railgun OAV/S00E02.mp4'); mk('Railgun OAV/S02E01.mp4');
+  const oavList = await ep.scanRoot(path.join(root, 'Railgun OAV'));
+  t('scan : S00Exx dans « OAV », après les saisons', () => assert.deepStrictEqual(oavList[0].seasons.map(s => [s.name, s.special, s.episodes.length]), [['Saison 1', false, 2], ['Saison 2', false, 1], ['OAV', true, 2]]));
+  fs.rmSync(path.join(root, 'Railgun OAV'), { recursive: true });
   const one = await ep.scanRoot(path.join(root, 'Frieren'));
   t('dossier = un seul animé', () => assert.strictEqual(one.length, 1));
   mk('Vidéos/Animés/Railgun/Saison 1/Railgun - 01.mp4');
@@ -90,6 +99,13 @@ t('saisons', () => {
   t('catalogue : épisodes ajoutés à un animé local', () => {
     assert.deepStrictEqual(spy2.seasons.map(s => s.episodes.map(e => e.episode)), [[1, 2, 3], [1]]);
     assert.ok(remote.has(path.join(root, 'Spy x Family', 'S01E01.mp4').toLowerCase()));
+  });
+  t('catalogue : S00Exx en ligne → saison OAV', () => {
+    const f2 = [];
+    cat.mergeCatalog(f2, cat.parseReleases([{ name: 'Ani', tag_name: 'ani', assets: [
+      { name: 'S00E01.mp4', size: 1, browser_download_url: 'https://x/o1' },
+      { name: 'S01E01.mp4', size: 1, browser_download_url: 'https://x/a1' }] }]), root);
+    assert.deepStrictEqual(f2[0].seasons.map(s => [s.name, s.special, s.episodes.length]), [['Saison 1', false, 1], ['OAV', true, 1]]);
   });
   t('catalogue : animé seulement en ligne', () => {
     const rg = found.find(a => a.folder === path.join(root, 'Railgun'));
