@@ -234,6 +234,7 @@ function buildAnime(found, old, remote = new Map(), localSet = null) {
     metaError: old ? old.metaError || null : null,
     metaRetryAt: old ? old.metaRetryAt || null : null,
     manualMatch: old ? !!old.manualMatch : false,
+    metaV: old ? old.metaV || 0 : 0,
     poster: old ? old.poster : null,
     banner: old ? old.banner : null,
     customPoster: old ? !!old.customPoster : false,
@@ -302,6 +303,14 @@ async function backgroundWork() {
         save('library');
         send('anime:updated', a);
       }
+      // fiches faites par une ancienne version : refaites une fois (saisons, titres en français)
+      for (const a of animes().slice()) {
+        if (!a.anilistId || (a.metaV || 0) >= META_V || (a.metaRetryAt && Date.now() < a.metaRetryAt)) continue;
+        try { await applyMeta(a, await online.byId(a.anilistId)); }
+        catch (err) { a.metaRetryAt = Date.now() + 10 * 60e3; logLine(`AniList « ${a.title} » : ${err.message}`); continue; }
+        save('library');
+        send('anime:updated', a);
+      }
     }
     // 2. analyse des épisodes (durée, chapitres, pistes)
     for (const a of animes().slice()) {
@@ -316,7 +325,12 @@ async function backgroundWork() {
   } finally { bgRunning = false; }
 }
 
+// 2 : fiche principale = saison 1, titres d'épisodes en français. Les fiches plus anciennes sont refaites une fois.
+const META_V = 2;
 async function applyMeta(a, media) {
+  // plusieurs saisons dans le dossier : la fiche principale est celle de la saison 1, même si la recherche
+  // (ou un choix à la main) est tombée sur une saison suivante
+  if (a.seasons.some(s => !s.special && s.num > 1)) media = await online.firstSeason(media).catch(() => media);
   const m = online.summarize(media);
   a.meta = m;
   a.anilistId = m.id;
@@ -325,6 +339,7 @@ async function applyMeta(a, media) {
   a.metaTried = Date.now();
   a.metaError = null;
   a.metaRetryAt = null;
+  a.metaV = META_V;
   const imgFail = err => { logLine(`Image de « ${a.title} » : ${err.message}`); a.metaError = `Fiche trouvée, mais les images n'ont pas pu être téléchargées : ${err.message}`; };
   if (!a.customPoster && m.posterUrl) {
     a.poster = await download(m.posterUrl, path.join(IMG_DIR, `${a.id}-poster${extOf(m.posterUrl)}`)).catch(err => { imgFail(err); return a.poster; });
@@ -333,11 +348,23 @@ async function applyMeta(a, media) {
     a.banner = await download(m.bannerUrl, path.join(IMG_DIR, `${a.id}-banner${extOf(m.bannerUrl)}`)).catch(err => { imgFail(err); return a.banner; });
   }
   // fiches de chaque saison (pour les titres d'épisodes, miniatures et AniSkip)
-  for (const s of a.seasons) {
+  const seen = new Set();
+  for (const s of a.seasons.slice().sort((x, y) => x.num - y.num)) {
     if (s.special) continue;
     let sm = null;
     try { sm = s.num <= 1 ? media : await online.findSeason(media, s.num); } catch { sm = null; }
-    s.anilist = sm ? { id: sm.id, idMal: sm.idMal || null, episodes: sm.episodes || null, title: sm.title.userPreferred || sm.title.romaji, episodesInfo: online.summarize(sm).episodesInfo } : null;
+    let info = sm ? online.summarize(sm).episodesInfo : {};
+    // AniList recopie parfois les épisodes de la saison 1 sur les suivantes : on les ignore
+    const sig = Object.keys(info).sort().map(k => info[k].title).join('|');
+    if (sig && seen.has(sig)) info = {};
+    else if (sig) seen.add(sig);
+    if (sm && sm.idMal) {
+      try {
+        const k = await online.kitsuTitles(sm.idMal);
+        for (const n of Object.keys(k)) info[n] = { ...(info[n] || { thumbnail: null }), title: k[n] };
+      } catch (err) { logLine(`Kitsu « ${a.title} » saison ${s.num} : ${err.message}`); }
+    }
+    s.anilist = sm ? { id: sm.id, idMal: sm.idMal || null, episodes: sm.episodes || null, title: sm.title.userPreferred || sm.title.romaji, episodesInfo: info } : null;
     await applySeasonEpisodes(a, s);
   }
 }
@@ -367,13 +394,34 @@ async function frenchify(a) {
   return changed;
 }
 
+// Titres d'épisodes en français : AniList ne les donne qu'en anglais. Une seule traduction par saison,
+// gardée dans translations.json ; en cas d'échec on garde l'anglais.
+async function episodeTitlesFr(s, info) {
+  const nums = Object.keys(info).map(Number).filter(n => info[n].title).sort((x, y) => x - y);
+  if (!s.anilist || !nums.length) return {};
+  const text = nums.map(n => `${n}. ${info[n].title}`).join('\n');
+  const out = {};
+  try {
+    const r = await translate.toFrench(store.translations, `ep:${s.anilist.id}`, text);
+    if (!r.cached) save('translations');
+    for (const line of String(r.fr || '').split('\n')) {
+      const mm = /^\s*(\d+)\s*[.)]\s*(.+)$/.exec(line);
+      if (mm && info[+mm[1]]) out[+mm[1]] = mm[2].trim();
+    }
+  } catch { /* hors ligne : titres en anglais */ }
+  return out;
+}
 async function applySeasonEpisodes(a, s) {
   const info = (s.anilist && s.anilist.episodesInfo) || {};
   const nums = s.episodes.map(e => e.number);
   const offset = nums.length ? Math.min(...nums) - 1 : 0;
+  const fr = await episodeTitlesFr(s, info);
   for (const e of s.episodes) {
-    const i = info[e.number] || info[e.number - offset];
-    if (i && i.title) e.metaTitle = i.title;
+    const n = info[e.number] ? e.number : e.number - offset;
+    const i = info[n];
+    if (i && i.title) e.metaTitle = fr[n] || i.title;
+    else delete e.metaTitle; // pas de titre pour cet épisode sur la fiche : on n'en garde pas un ancien (fiche d'une autre saison)
+    if (!(i && i.thumbnail) && e.thumbSource === 'anilist') { e.thumb = null; e.thumbSource = null; } // miniature d'une autre saison
     if (i && i.thumbnail && (!e.thumb || e.thumbSource === 'frame')) {
       e.thumb = await download(i.thumbnail, path.join(THUMB_DIR, `${e.id}-cr${extOf(i.thumbnail)}`)).catch(() => e.thumb);
       if (e.thumb && e.thumb.includes('-cr')) e.thumbSource = 'anilist';

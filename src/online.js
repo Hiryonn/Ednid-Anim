@@ -144,6 +144,45 @@ async function findSeason(base, n) {
   return cur;
 }
 
+// Titres d'épisodes depuis Kitsu (via l'id MyAnimeList) : AniList ne les a pas toujours, et se trompe
+// parfois (Railgun S et T y portent les titres de la saison 1). Renvoie { numéro: titre anglais }.
+const KITSU = 'https://kitsu.app/api/edge';
+async function kitsuTitles(malId) {
+  if (!malId) return {};
+  const get = async url => {
+    const res = await fetchAny(url, { headers: { Accept: 'application/vnd.api+json' }, signal: AbortSignal.timeout(20000) }, r => r.ok);
+    if (!res.ok) throw new Error('Kitsu HTTP ' + res.status);
+    return res.json();
+  };
+  const map = await get(`${KITSU}/mappings?filter[externalSite]=myanimelist/anime&filter[externalId]=${+malId}&include=item`);
+  const item = map.data && map.data[0] && map.data[0].relationships.item.data;
+  if (!item || item.type !== 'anime') return {};
+  const out = {};
+  let url = `${KITSU}/anime/${item.id}/episodes?page[limit]=20&sort=number&fields[episodes]=number,canonicalTitle,titles`;
+  for (let i = 0; url && i < 60; i++) {
+    const j = await get(url);
+    for (const e of j.data || []) {
+      const at = e.attributes || {};
+      const t = (at.titles && (at.titles.en_us || at.titles.en || at.titles.en_jp)) || at.canonicalTitle;
+      if (at.number && t && !/^episode\s*\d+$/i.test(t)) out[at.number] = t.trim();
+    }
+    url = j.links && j.links.next;
+  }
+  return out;
+}
+
+// Remonte les préquelles au format série jusqu'à la saison 1 (fiche trouvée sur « Railgun T » → « Railgun »).
+async function firstSeason(media) {
+  let cur = media;
+  for (let i = 0; i < 10 && cur; i++) {
+    const edges = (cur.relations && cur.relations.edges) || [];
+    const prev = edges.find(e => e.relationType === 'PREQUEL' && e.node.type === 'ANIME' && ['TV', 'TV_SHORT', 'ONA'].includes(e.node.format));
+    if (!prev) break;
+    cur = await byId(prev.node.id);
+  }
+  return cur || media;
+}
+
 // Affiches de toutes les saisons (et films / OAV) de la même série : on suit les suites et préquelles,
 // un niveau de parenté par requête.
 async function seasonPosters(startId, max = 30) {
@@ -236,4 +275,4 @@ async function skipTimes(malId, episode, length) {
   });
 }
 
-module.exports = { setFetch, fetchAny, titleVariants, search, byId, findAnime, findSeason, seasonPosters, summarize, skipTimes, bestMatch, dice };
+module.exports = { setFetch, fetchAny, titleVariants, search, byId, findAnime, findSeason, firstSeason, kitsuTitles, seasonPosters, summarize, skipTimes, bestMatch, dice };

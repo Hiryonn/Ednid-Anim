@@ -395,7 +395,7 @@ function renderAnime() {
     </section>
     <div class="series-body">
       <div class="season-bar">
-        ${a.seasons.length > 1 ? `<div class="select"><select id="seasonSel">${a.seasons.map((s, i) => `<option value="${i}"${i === sIdx ? ' selected' : ''}>${esc(s.special ? s.name : `${s.name}${s.anilist && s.anilist.title && s.num > 1 ? ' — ' + s.anilist.title : ''}`)} (${s.episodes.length})</option>`).join('')}</select></div>` : `<h3>${esc(season ? season.name : '')}</h3>`}
+        ${a.seasons.length > 1 ? `<div class="select"><select id="seasonSel">${a.seasons.map((s, i) => `<option value="${i}"${i === sIdx ? ' selected' : ''}>${esc(s.name)} (${s.episodes.length})</option>`).join('')}</select></div>` : `<h3>${esc(season ? season.name : '')}</h3>`}
         <span class="count">${season ? plural(season.episodes.length, 'épisode', 'épisodes') : ''}</span>
         <span class="spacer"></span>
         ${(() => {
