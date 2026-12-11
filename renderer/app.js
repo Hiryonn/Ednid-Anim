@@ -58,7 +58,7 @@ function prevEpisode(epId) {
   return i > 0 ? list[i - 1] : null;
 }
 const epCode = (season, ep) => (season.special ? `${season.name} ${ep.number}` : `S${season.num} É${ep.number}`);
-const epTitle = ep => ep.metaTitle || ep.fileTitle || `Épisode ${ep.number}`;
+const epTitle = ep => ep.relTitle || ep.metaTitle || ep.fileTitle || `Épisode ${ep.number}`;
 const prog = ep => S.progress[ep.id];
 const isWatched = ep => !!(prog(ep) && prog(ep).watched);
 function epRatio(ep) {

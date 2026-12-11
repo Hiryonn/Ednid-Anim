@@ -43,6 +43,19 @@ function seasonFromFolder(name) {
 }
 
 /* --------------------------------- Épisodes ------------------------------- */
+// Titres donnés à la main, une ligne par épisode : « S00E01 : Titre » (description d'une Release
+// du catalogue, ou fichier titres.txt dans le dossier de l'animé). Renvoie Map « saison x épisode » → titre.
+function parseTitleList(text) {
+  const out = new Map();
+  for (const m of String(text || '').matchAll(/^[ \t]*[-*•]?[ \t]*S(\d{1,2})[ \t]*E(\d{1,4})[ \t]*[:\-–—][ \t]*(.+?)[ \t]*$/gim)) out.set(`${+m[1]}x${+m[2]}`, m[3]);
+  return out;
+}
+function titleFor(list, file) {
+  if (!list || !list.size) return '';
+  const p = parseEpisodeName(file);
+  return (p.episode != null && list.get(`${p.season == null ? 1 : p.season}x${p.episode}`)) || '';
+}
+
 // Déduit saison / numéro d'épisode d'un nom de fichier.
 function parseEpisodeName(file) {
   const base = path.basename(file, path.extname(file));
@@ -284,4 +297,4 @@ function guessLang(tag) {
   return '';
 }
 
-module.exports = { OAV_NAME, seasonFromNum, seasonNum, VIDEO_EXT, isVideo, cleanTitle, titleFromFile, seasonFromFolder, parseEpisodeName, scanAnimeFolder, scanRoot, sidecarSubs, guessLang, orderEpisodes };
+module.exports = { parseTitleList, titleFor, OAV_NAME, seasonFromNum, seasonNum, VIDEO_EXT, isVideo, cleanTitle, titleFromFile, seasonFromFolder, parseEpisodeName, scanAnimeFolder, scanRoot, sidecarSubs, guessLang, orderEpisodes };

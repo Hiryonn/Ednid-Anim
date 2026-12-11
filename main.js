@@ -199,6 +199,9 @@ function buildAnime(found, old, remote = new Map(), localSet = null) {
   const oldEps = new Map();
   if (old) for (const s of old.seasons) for (const e of s.episodes) oldEps.set(e.id, e);
   const oldSeasons = new Map((old ? old.seasons : []).map(s => [s.key, s]));
+  // titres donnés à la main : titres.txt dans le dossier de l'animé (« S00E01 : Titre »)
+  let localTitles = null;
+  try { localTitles = episodes.parseTitleList(fs.readFileSync(path.join(found.folder, 'titres.txt'), 'utf8')); } catch { /* pas de fichier */ }
   const seasons = found.seasons.map(s => {
     const key = s.special ? 'x:' + path.basename(s.folder).toLowerCase() : 's' + s.num;
     const os = oldSeasons.get(key);
@@ -216,6 +219,7 @@ function buildAnime(found, old, remote = new Map(), localSet = null) {
           duration: prev ? prev.duration : 0, probe: prev ? prev.probe : null,
           thumb: prev ? prev.thumb : null, thumbSource: prev ? prev.thumbSource : null,
           metaTitle: prev ? prev.metaTitle : undefined,
+          relTitle: episodes.titleFor(localTitles, e.path) || (remote.get(key) || {}).title || (prev ? prev.relTitle : undefined) || undefined,
           addedAt: prev ? prev.addedAt : Date.now(),
         };
       }),

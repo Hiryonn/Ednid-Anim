@@ -29,12 +29,14 @@ function parseReleases(list) {
     if (!r || r.draft) continue;
     const title = String(r.name || r.tag_name || '').trim();
     if (!title) continue;
+    const titles = episodes.parseTitleList(r.body); // « S00E01 : Titre » dans la description de la Release
     const assets = (r.assets || [])
       .filter(a => a && a.name && episodes.isVideo(a.name) && a.browser_download_url)
       .map(a => {
         // le « label » d'un fichier joint peut porter un plus joli nom que le nom (GitHub remplace espaces et accents)
         const label = a.label && episodes.isVideo(a.label) ? a.label : '';
-        return { name: a.name, file: safeName(label || a.name), size: a.size || 0, url: a.browser_download_url, updatedAt: a.updated_at || null };
+        const file = safeName(label || a.name);
+        return { name: a.name, file, title: episodes.titleFor(titles, file) || undefined, size: a.size || 0, url: a.browser_download_url, updatedAt: a.updated_at || null };
       });
     if (!assets.length) continue;
     out.push({ id: r.id, tag: r.tag_name, title, body: r.body || '', assets });
@@ -60,7 +62,7 @@ function mergeCatalog(foundList, releases, dlDir) {
     const missing = new Map();
     for (const a of rel.assets) {
       const p = path.join(folder, a.file);
-      remote.set(norm(p), { url: a.url, size: a.size, name: a.name, release: rel.tag });
+      remote.set(norm(p), { url: a.url, size: a.size, name: a.name, release: rel.tag, title: a.title || episodes.titleFor(episodes.parseTitleList(rel.body), a.file) || undefined });
       if (have.has(norm(p))) continue;
       const num = episodes.seasonNum(p);
       if (!missing.has(num)) missing.set(num, []);
