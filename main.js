@@ -867,6 +867,24 @@ function registerIpc() {
     save('library');
     return a;
   });
+  // « Choisir l'affiche » : affiches des différentes saisons de la série sur AniList
+  ipcMain.handle('anime:posters', async (_e, animeId) => {
+    const a = animeById(animeId);
+    if (!a) return [];
+    const startId = a.anilistId || (a.seasons.find(s => s.anilist && s.anilist.id) || {}).anilist?.id;
+    if (!startId) return [];
+    return online.seasonPosters(startId);
+  });
+  ipcMain.handle('anime:setPoster', async (_e, animeId, url) => {
+    const a = animeById(animeId);
+    if (!a || !/^https:\/\/[^/]*anilist\.co\//.test(String(url || ''))) return null;
+    const dest = path.join(IMG_DIR, `${a.id}-poster-${Date.now().toString(36)}${extOf(url)}`);
+    a.poster = await download(url, dest);
+    // l'affiche de la fiche principale reste mise à jour par AniList ; une autre est gardée telle quelle
+    a.customPoster = !(a.meta && a.meta.posterUrl === url);
+    save('library');
+    return a;
+  });
   ipcMain.handle('anime:skip', (_e, animeId, skip) => {
     const a = animeById(animeId);
     if (!a) return null;

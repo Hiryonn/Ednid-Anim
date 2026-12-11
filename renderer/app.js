@@ -596,13 +596,7 @@ function toast(text, ms = 2600) {
 
 function animeMenu(a, x, y) {
   ctxMenu(x, y, [
-    { label: 'Corriger la fiche (AniList)', icon: 'search', run: () => metaModal(a) },
-    { label: 'Actualiser la fiche', icon: 'refresh', run: async () => { toast('Mise à jour de la fiche…'); try { replaceAnime(await api.refreshMeta(a.id)); toast('Fiche à jour'); } catch (err) { toast('AniList injoignable : ' + err.message, 4000); } } },
-    { label: 'Renommer', icon: 'edit', run: () => renameModal(a) },
-    { label: "Changer l'affiche…", icon: 'image', run: async () => { const r = await api.chooseImage(a.id, 'poster'); if (r) replaceAnime(r); } },
-    { label: 'Changer la bannière…', icon: 'image', run: async () => { const r = await api.chooseImage(a.id, 'banner'); if (r) replaceAnime(r); } },
-    { label: "Régler l'opening à la main…", icon: 'skip', run: () => skipModal(a) },
-    '-',
+    ...(a.anilistId || a.seasons.some(s => s.anilist && s.anilist.id) ? [{ label: "Choisir l'affiche…", icon: 'image', run: () => posterModal(a) }, '-'] : []),
     { label: inList(a) ? 'Retirer de Ma liste' : 'Ajouter à Ma liste', icon: inList(a) ? 'bookmarkFill' : 'bookmark', run: () => toggleList(a.id) },
     { label: 'Tout marquer comme vu', icon: 'check', run: () => markEps(flatEps(a).map(x => x.ep.id), true) },
     { label: 'Tout marquer comme non vu', icon: 'eyeOff', run: () => markEps(flatEps(a).map(x => x.ep.id), false) },
@@ -672,13 +666,23 @@ async function metaModal(a) {
   q.select();
   run();
 }
-function renameModal(a) {
-  const m = modal('Renommer', `<input class="field" id="renQ" value="${esc(a.title)}">`, `<button class="btn grey" data-close>Annuler</button><button class="btn primary" id="renOk">Valider</button>`);
-  const q = m.querySelector('#renQ');
-  const ok = async () => { replaceAnime(await api.renameAnime(a.id, q.value)); m.close(); };
-  m.querySelector('#renOk').onclick = ok;
-  q.onkeydown = e => { if (e.key === 'Enter') ok(); };
-  q.select();
+// Affiches des différentes saisons de l'animé (fiches AniList liées)
+async function posterModal(a) {
+  const m = modal("Choisir l'affiche", `<p class="note" style="margin-top:0">Choisis l'affiche d'une des saisons de l'animé.</p><div class="poster-pick" id="posterRes"><p class="note">Recherche des saisons…</p></div>`, `<button class="btn grey" data-close>Annuler</button>`);
+  const res = m.querySelector('#posterRes');
+  let list = [];
+  try { list = await api.seasonPosters(a.id); } catch (err) { res.innerHTML = `<p class="note">AniList injoignable : ${esc(err.message)}</p>`; return; }
+  if (!list.length) { res.innerHTML = '<p class="note">Aucune affiche trouvée.</p>'; return; }
+  const cur = a.customPoster ? null : a.meta && a.meta.posterUrl;
+  res.innerHTML = list.map((p, i) => `<button class="pp${p.posterUrl === cur ? ' cur' : ''}" data-i="${i}" title="${esc(p.title)}"><div class="mp" style="background-image:url(&quot;${esc(p.posterUrl)}&quot;)"></div><b>${esc(p.title)}</b><span>${esc([p.year, FORMAT_FR[p.format] || p.format].filter(Boolean).join(' · '))}</span></button>`).join('');
+  res.onclick = async e => {
+    const b = e.target.closest('.pp');
+    if (!b) return;
+    res.style.pointerEvents = 'none';
+    res.style.opacity = '.5';
+    try { replaceAnime(await api.setPoster(a.id, list[+b.dataset.i].posterUrl)); m.close(); toast('Affiche changée'); }
+    catch (err) { res.style.pointerEvents = ''; res.style.opacity = ''; toast("L'affiche n'a pas pu être téléchargée : " + err.message, 4000); }
+  };
 }
 function skipModal(a) {
   const s = a.skip || { opStart: 90, opLen: 90 };

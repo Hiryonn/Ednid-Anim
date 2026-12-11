@@ -362,6 +362,14 @@ input[type=range] { accent-color: var(--accent); }
 .meta-res .mp { width: 46px; aspect-ratio: 2/3; background: var(--bg3) center/cover; flex: none; }
 .meta-res b { display: block; }
 .meta-res span { color: var(--muted); font-size: 13px; }
+.poster-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }
+.poster-pick > .note { grid-column: 1 / -1; }
+.pp { display: flex; flex-direction: column; gap: 4px; padding: 6px; text-align: left; min-width: 0; }
+.pp:hover { background: var(--bg3); }
+.pp.cur { outline: 2px solid var(--accent); }
+.pp .mp { width: 100%; aspect-ratio: 2/3; background: var(--bg3) center/cover; }
+.pp b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp span { color: var(--muted); font-size: 12px; }
 .form-row { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
 .form-row label { width: 190px; color: #ccc; }
 .ctx { position: fixed; z-index: 300; background: #23252b; min-width: 230px; padding: 6px 0; box-shadow: 0 10px 40px rgba(0,0,0,.6); }

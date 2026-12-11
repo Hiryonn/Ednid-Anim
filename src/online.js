@@ -144,6 +144,39 @@ async function findSeason(base, n) {
   return cur;
 }
 
+// Affiches de toutes les saisons (et films / OAV) de la même série : on suit les suites et préquelles,
+// un niveau de parenté par requête.
+async function seasonPosters(startId, max = 30) {
+  const seen = new Map();
+  let frontier = [startId];
+  for (let depth = 0; depth < 10 && frontier.length && seen.size < max; depth++) {
+    const d = await gql(`query ($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids, type: ANIME) {
+      id format seasonYear startDate { year month } title { romaji english userPreferred }
+      coverImage { extraLarge large } relations { edges { relationType node { id type format } } } } } }`, { ids: frontier });
+    const next = [];
+    for (const m of d.Page.media) {
+      if (seen.has(m.id)) continue;
+      seen.set(m.id, m);
+      for (const e of (m.relations && m.relations.edges) || []) {
+        if (!['SEQUEL', 'PREQUEL'].includes(e.relationType) || e.node.type !== 'ANIME' || e.node.format === 'MUSIC') continue;
+        if (!seen.has(e.node.id) && !next.includes(e.node.id)) next.push(e.node.id);
+      }
+    }
+    frontier = next.slice(0, Math.max(0, max - seen.size));
+  }
+  return [...seen.values()]
+    .map(m => ({
+      id: m.id,
+      title: m.title.userPreferred || m.title.romaji || m.title.english,
+      format: m.format || '',
+      year: m.seasonYear || (m.startDate && m.startDate.year) || null,
+      order: ((m.startDate && m.startDate.year) || 9999) * 100 + ((m.startDate && m.startDate.month) || 0),
+      posterUrl: (m.coverImage && (m.coverImage.extraLarge || m.coverImage.large)) || null,
+    }))
+    .filter(p => p.posterUrl)
+    .sort((x, y) => x.order - y.order || x.id - y.id);
+}
+
 /* --------------------------------- Mise en forme --------------------------------- */
 function cleanDescription(d) {
   return String(d || '')
@@ -203,4 +236,4 @@ async function skipTimes(malId, episode, length) {
   });
 }
 
-module.exports = { setFetch, fetchAny, titleVariants, search, byId, findAnime, findSeason, summarize, skipTimes, bestMatch, dice };
+module.exports = { setFetch, fetchAny, titleVariants, search, byId, findAnime, findSeason, seasonPosters, summarize, skipTimes, bestMatch, dice };

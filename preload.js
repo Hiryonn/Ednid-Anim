@@ -52,6 +52,8 @@ contextBridge.exposeInMainWorld('api', {
   refreshMeta: animeId => call('meta:refresh', animeId),
   renameAnime: (animeId, title) => call('anime:rename', animeId, title),
   chooseImage: (animeId, kind) => call('anime:image', animeId, kind),
+  seasonPosters: animeId => call('anime:posters', animeId),
+  setPoster: (animeId, url) => call('anime:setPoster', animeId, url),
   setSkip: (animeId, skip) => call('anime:skip', animeId, skip),
 
   // catalogue en ligne : télécharger / supprimer des épisodes
