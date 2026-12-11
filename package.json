@@ -1,7 +1,7 @@
 {
   "name": "aniwatch",
   "productName": "AniWatch",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Lecteur d'animés local façon Crunchyroll : fiches AniList, reprise, sous-titres, passer l'opening, épisode suivant, stats.",
   "main": "main.js",
   "author": "Ednid Factory",
