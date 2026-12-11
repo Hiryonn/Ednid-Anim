@@ -383,7 +383,7 @@ function renderAnime() {
           ${alt.length ? `<div class="series-alt">${esc(alt.join(' · '))}</div>` : ''}
           <div class="tags">${m.score ? `<span class="score">${icon('star')}${(m.score / 10).toFixed(1)}</span><span class="dot"></span>` : ''}${tags.join('<span class="dot"></span>')}${tags.length ? '<span class="dot"></span>' : ''}<span>${esc(animeMeta(a))}</span>${w ? `<span class="dot"></span><span>${w === total ? 'Terminé' : `${w}/${total} vus`}</span>` : ''}</div>
           ${(m.genres || []).length ? `<div class="genres">${m.genres.map(g => `<span class="genre">${esc(genreFr(g))}</span>`).join('')}</div>` : ''}
-          ${m.synopsis ? `<p class="synopsis" id="synopsis">${esc(m.synopsis)}</p><button class="more-link" id="moreSyn">Plus de détails</button>` : (a.meta ? '' : `<p class="note">${!S.settings.onlineMeta ? 'Récupération des fiches désactivée dans les réglages. ' : a.manualMatch && !a.anilistId ? '' : a.metaError ? `Pas de fiche : ${esc(a.metaError)}. ` : a.metaTried ? 'Pas de fiche trouvée pour ce dossier. ' : 'Recherche de la fiche…  '}${S.settings.onlineMeta ? `<span class="link" data-action="retry-meta" data-id="${a.id}">Réessayer</span> · ` : ''}<span class="link" data-action="fix-meta" data-id="${a.id}">Chercher la fiche sur AniList</span></p>`)}
+          ${m.synopsis ? `<p class="synopsis" id="synopsis">${esc(m.synopsis)}</p><button class="more-link" id="moreSyn">Plus de détails</button>` : (a.meta ? '' : `<p class="note">${!S.settings.onlineMeta ? 'Récupération des fiches désactivée dans les réglages. ' : a.manualMatch && !a.anilistId ? '' : a.metaError ? `Pas de fiche : ${esc(a.metaError)}. ` : a.metaTried ? 'Pas de fiche trouvée pour ce dossier. ' : 'Recherche de la fiche…  '}${S.settings.onlineMeta ? `<span class="link" data-action="retry-meta" data-id="${a.id}">Réessayer</span>` : ''}</p>`)}
           ${a.meta && a.metaError ? `<p class="note">${esc(a.metaError)} · <span class="link" data-action="retry-meta" data-id="${a.id}">Réessayer</span></p>` : ''}
           <div class="series-actions">
             ${n ? `<button class="btn primary" data-play-anime="${a.id}">${icon('play')}${esc(playLabel(a))}</button>` : ''}
@@ -409,7 +409,7 @@ function renderAnime() {
         <button class="btn ghost small" data-action="season-watched" data-id="${a.id}" data-season="${sIdx}">${icon('check')}${season && season.episodes.every(isWatched) ? 'Tout marquer non vu' : 'Tout marquer vu'}</button>
       </div>
       <div class="grid-ep">${eps.map(x => epCard(x)).join('')}</div>
-      ${a.skip ? `<p class="note" style="margin-top:30px">Opening noté à la main : à ${fmtTime(a.skip.opStart)}, durée ${a.skip.opLen} s. <span class="link" data-action="skip-modal" data-id="${a.id}">Modifier</span></p>` : ''}
+      ${a.skip ? `<p class="note" style="margin-top:30px">Opening noté à la main : à ${fmtTime(a.skip.opStart)}, durée ${a.skip.opLen} s.</p>` : ''}
     </div>`;
 }
 
@@ -641,31 +641,6 @@ function episodeMenu(epId, x, y) {
   ]);
 }
 
-async function metaModal(a) {
-  const m = modal('Corriger la fiche', `<p class="note" style="margin-top:0">Dossier : <b>${esc(a.folderName)}</b>. Cherche le bon animé sur AniList (en romaji ou en anglais, ex. « Sousou no Frieren »).</p>
-    <div style="display:flex;gap:8px"><input class="field" id="metaQ" value="${esc((a.meta && a.meta.titleRomaji) || a.title)}"><button class="btn primary" id="metaGo">${icon('search')}</button></div>
-    <div class="meta-results" id="metaRes"></div>`, `<button class="btn ghost" id="metaNone">Ne pas utiliser de fiche</button><button class="btn grey" data-close>Annuler</button>`);
-  const q = m.querySelector('#metaQ');
-  const res = m.querySelector('#metaRes');
-  const run = async () => {
-    res.innerHTML = '<p class="note">Recherche…</p>';
-    try {
-      const list = await api.searchMeta(q.value);
-      res.innerHTML = list.length ? list.map(r => `<button class="meta-res${r.id === a.anilistId ? ' cur' : ''}" data-id="${r.id}"><div class="mp" style="${r.posterUrl ? `background-image:url(&quot;${esc(r.posterUrl)}&quot;)` : ''}"></div><div><b>${esc(r.title)}</b><span>${esc([r.titleEnglish, r.year, FORMAT_FR[r.format] || r.format, r.episodes ? r.episodes + ' ép.' : ''].filter(Boolean).join(' · '))}</span></div></button>`).join('') : '<p class="note">Aucun résultat.</p>';
-    } catch (err) { res.innerHTML = `<p class="note">AniList injoignable : ${esc(err.message)}</p>`; }
-  };
-  m.querySelector('#metaGo').onclick = run;
-  q.onkeydown = e => { if (e.key === 'Enter') run(); };
-  res.onclick = async e => {
-    const b = e.target.closest('.meta-res');
-    if (!b) return;
-    res.innerHTML = '<p class="note">Téléchargement de la fiche…</p>';
-    try { replaceAnime(await api.setMeta(a.id, +b.dataset.id)); m.close(); toast('Fiche mise à jour'); } catch (err) { res.innerHTML = `<p class="note">Erreur : ${esc(err.message)}</p>`; }
-  };
-  m.querySelector('#metaNone').onclick = async () => { replaceAnime(await api.setMeta(a.id, null)); m.close(); };
-  q.select();
-  run();
-}
 // Affiches des différentes saisons de l'animé (fiches AniList liées)
 async function posterModal(a) {
   const m = modal("Choisir l'affiche", `<p class="note" style="margin-top:0">Choisis l'affiche d'une des saisons de l'animé.</p><div class="poster-pick" id="posterRes"><p class="note">Recherche des saisons…</p></div>`, `<button class="btn grey" data-close>Annuler</button>`);
@@ -683,21 +658,6 @@ async function posterModal(a) {
     try { replaceAnime(await api.setPoster(a.id, list[+b.dataset.i].posterUrl)); m.close(); toast('Affiche changée'); }
     catch (err) { res.style.pointerEvents = ''; res.style.opacity = ''; toast("L'affiche n'a pas pu être téléchargée : " + err.message, 4000); }
   };
-}
-function skipModal(a) {
-  const s = a.skip || { opStart: 90, opLen: 90 };
-  const m = modal("Régler l'opening à la main", `<p class="note" style="margin-top:0">Utilisé quand l'épisode n'a ni chapitres ni données AniSkip. Le même réglage vaut pour tous les épisodes de l'animé. Astuce : dans le lecteur, menu ⚙ → « L'opening commence maintenant ».</p>
-    <div class="form-row"><label>Début de l'opening (min:s)</label><input class="field" id="opStart" value="${fmtTime(s.opStart)}" style="width:120px"></div>
-    <div class="form-row"><label>Durée (secondes)</label><input class="field" id="opLen" type="number" min="5" max="600" value="${s.opLen}" style="width:120px"></div>`,
-  `${a.skip ? '<button class="btn ghost" id="opDel">Supprimer</button>' : ''}<button class="btn grey" data-close>Annuler</button><button class="btn primary" id="opOk">Enregistrer</button>`);
-  m.querySelector('#opOk').onclick = async () => {
-    const parts = m.querySelector('#opStart').value.split(':').map(Number);
-    const start = parts.reduce((t, x) => t * 60 + (x || 0), 0);
-    replaceAnime(await api.setSkip(a.id, { opStart: start, opLen: +m.querySelector('#opLen').value || 90 }));
-    m.close();
-  };
-  const del = m.querySelector('#opDel');
-  if (del) del.onclick = async () => { replaceAnime(await api.setSkip(a.id, null)); m.close(); };
 }
 
 /* --------------------------------------------- Actions --------------------------------------------- */
@@ -917,13 +877,11 @@ document.addEventListener('click', e => {
   if (d.action === 'add-root') return void addRoot(false);
   if (d.action === 'add-files') return void addRoot(true);
   if (d.action === 'rescan') return void rescan();
-  if (d.action === 'fix-meta') return void metaModal(animeById(d.id));
   if (d.action === 'retry-meta') {
     toast('Recherche de la fiche…', 8000);
     api.refreshMeta(d.id).then(a => { replaceAnime(a); toast(a.meta && !a.metaError ? 'Fiche trouvée' : (a.metaError || 'Pas de fiche trouvée'), 6000); }).catch(err => toast(err.message, 6000));
     return;
   }
-  if (d.action === 'skip-modal') return void skipModal(animeById(d.id));
   if (d.action === 'ep-order') { epOrder[d.id] = epOrder[d.id] === 'desc' ? 'asc' : 'desc'; render(false); return; }
   if (d.action === 'season-watched') {
     const a = animeById(d.id);
