@@ -41,6 +41,7 @@ function epKey(f) {
     title: f.anime.title || '',
     season: f.season.special ? 0 : f.season.num,
     special: !!f.season.special,
+    film: !!f.season.film,
     num: f.ep.number,
     label: `${f.anime.title} ${epCode(f.season, f.ep)}`,
   };
@@ -48,7 +49,7 @@ function epKey(f) {
 function findByKey(k) {
   if (!k) return null;
   const all = S.animes.flatMap(a => flatEps(a));
-  const same = x => !k.special === !x.season.special && x.ep.number === k.num;
+  const same = x => !k.special === !x.season.special && !k.film === !x.season.film && x.ep.number === k.num;
   return (k.sAni && all.find(x => x.season.anilist && x.season.anilist.id === k.sAni && x.ep.number === k.num))
     || (k.ani && all.find(x => x.anime.anilistId === k.ani && same(x) && (k.special || x.season.num === k.season)))
     || all.find(x => normT(x.anime.title) === normT(k.title) && same(x) && (k.special || x.season.num === k.season))

@@ -70,14 +70,15 @@ function mergeCatalog(foundList, releases, dlDir) {
       have.add(norm(p));
     }
     for (const [num, files] of missing) {
-      // S00Exx → saison « OAV » (avec un éventuel dossier OAV déjà sur le disque)
-      const s = num === 0
-        ? f.seasons.find(x => x.special && String(x.name).toLowerCase() === episodes.OAV_NAME.toLowerCase())
+      // S00Exx → « OAV », M01 → « Films » (avec un éventuel dossier du même nom déjà sur le disque)
+      const info = episodes.seasonFromNum(num, folder);
+      const s = info.special
+        ? f.seasons.find(x => x.special && String(x.name).toLowerCase() === info.name.toLowerCase())
         : f.seasons.find(x => !x.special && x.num === num);
       if (s) s.episodes = episodes.orderEpisodes([...s.episodes.map(e => e.path), ...files]);
-      else f.seasons.push({ ...episodes.seasonFromNum(num, folder), episodes: episodes.orderEpisodes(files) });
+      else f.seasons.push({ ...info, episodes: episodes.orderEpisodes(files) });
     }
-    f.seasons.sort((a, b) => (a.special - b.special) || (a.num - b.num));
+    f.seasons.sort(episodes.compareSeasons);
   }
   return remote;
 }
@@ -103,7 +104,7 @@ function keepGhosts(oldList, newList, hasProgress, inRoots) {
     for (const { s, e } of watchedEps) {
       if (have.has(e.id)) continue;
       let ns = cur.seasons.find(x => x.key === s.key);
-      if (!ns) { ns = { ...s, episodes: [] }; cur.seasons.push(ns); cur.seasons.sort((a, b) => (a.special - b.special) || (a.num - b.num)); }
+      if (!ns) { ns = { ...s, episodes: [] }; cur.seasons.push(ns); cur.seasons.sort(episodes.compareSeasons); }
       ns.episodes.push({ ...e, local: false, remote: null });
       ns.episodes.sort((a, b) => a.number - b.number);
     }

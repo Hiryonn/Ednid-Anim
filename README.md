@@ -37,10 +37,12 @@ Animés/
 ## Fonctions
 
 **Fiches (AniList)**
-- Affiche, bannière, résumé, genres, note, studio, titres japonais et anglais, téléchargés automatiquement d'après le nom du dossier.
+- Affiche, bannière, résumé, genres, studio, titres japonais et anglais, téléchargés automatiquement d'après le nom du dossier.
 - Titres et miniatures des épisodes quand AniList les connaît. Sinon, une image est tirée de l'épisode.
 - Mauvaise fiche : bouton ⋯ → *Corriger la fiche* pour choisir le bon animé. On peut aussi choisir sa propre affiche ou bannière, ou renommer.
 - Les saisons 2, 3… sont retrouvées en suivant les « suites » sur AniList.
+- La note affichée est toujours celle des membres d'AniRate (rien tant que personne n'a noté) ; il faut ouvrir AniWatch depuis le launcher, connecté à son compte.
+- `S00E01.mp4` se range dans « OAV », `M01.mp4` dans « Films ».
 - Sans internet, tout marche avec les noms de dossiers. Les résumés d'AniList sont en anglais.
 
 **Accueil façon Crunchyroll**

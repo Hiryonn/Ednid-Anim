@@ -41,7 +41,7 @@ function queued(fn) {
 }
 
 const FIELDS = `
-  id idMal type format status episodes duration season seasonYear averageScore genres
+  id idMal type format status episodes duration season seasonYear genres
   startDate { year }
   title { romaji english native userPreferred }
   synonyms
@@ -234,6 +234,13 @@ function streamingMap(m) {
   }
   return map;
 }
+// AniList attache parfois à une saison les épisodes d'une autre (Index 1 porte ceux d'Index 3) : en comparant
+// avec les titres de Kitsu, on voit que rien ne correspond, et on ignore alors aussi leurs miniatures.
+function sameEpisodes(info, titles) {
+  const nums = Object.keys(info).filter(n => info[n].title && titles[n]);
+  if (nums.length < 3) return true; // pas de quoi juger
+  return nums.filter(n => dice(info[n].title, titles[n]) >= 0.5).length >= nums.length * 0.3;
+}
 function summarize(m) {
   if (!m) return null;
   return {
@@ -249,7 +256,6 @@ function summarize(m) {
     duration: m.duration || null,
     year: m.seasonYear || (m.startDate && m.startDate.year) || null,
     season: m.season || '',
-    score: m.averageScore || null,
     genres: m.genres || [],
     studio: (m.studios && m.studios.nodes && m.studios.nodes[0] && m.studios.nodes[0].name) || '',
     synopsis: cleanDescription(m.description),
@@ -275,4 +281,4 @@ async function skipTimes(malId, episode, length) {
   });
 }
 
-module.exports = { setFetch, fetchAny, titleVariants, search, byId, findAnime, findSeason, firstSeason, kitsuTitles, seasonPosters, summarize, skipTimes, bestMatch, dice };
+module.exports = { setFetch, fetchAny, titleVariants, search, byId, findAnime, findSeason, firstSeason, kitsuTitles, seasonPosters, sameEpisodes, summarize, skipTimes, bestMatch, dice };

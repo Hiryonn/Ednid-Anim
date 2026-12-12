@@ -26,11 +26,17 @@ function cleanTitle(name) {
 /* --------------------------------- Saisons -------------------------------- */
 // La saison 0 (S00E01, S00E02…) regroupe les OAV et épisodes spéciaux : elle s'appelle « OAV ».
 const OAV_NAME = 'OAV';
-const seasonFromNum = (num, folder) => (num === 0
-  ? { num: 0, name: OAV_NAME, special: true, folder }
-  : { num, name: `Saison ${num}`, special: false, folder });
-// Numéro de saison d'un fichier : celui de son nom (0 compris), sinon 1.
-const seasonNum = file => { const s = parseEpisodeName(file).season; return s == null ? 1 : s; };
+// Les films (M01, M02…) ont leur propre catégorie, « Films ».
+const FILMS = -1;
+const seasonFromNum = (num, folder) => (num === FILMS
+  ? { num: 0, name: 'Films', special: true, film: true, folder }
+  : num === 0
+    ? { num: 0, name: OAV_NAME, special: true, folder }
+    : { num, name: `Saison ${num}`, special: false, folder });
+// Saisons dans l'ordre, puis les catégories à part (Films, OAV…)
+const compareSeasons = (a, b) => (a.special - b.special) || (a.num - b.num) || natural.compare(a.name, b.name);
+// Numéro de saison d'un fichier : celui de son nom (0 compris), FILMS pour un film, sinon 1.
+const seasonNum = file => { const p = parseEpisodeName(file); return p.film ? FILMS : p.season == null ? 1 : p.season; };
 
 // Renvoie { num, name, special } ou null si le dossier ne ressemble pas à une saison.
 function seasonFromFolder(name) {
@@ -43,22 +49,25 @@ function seasonFromFolder(name) {
 }
 
 /* --------------------------------- Épisodes ------------------------------- */
-// Titres donnés à la main, une ligne par épisode : « S00E01 : Titre » (description d'une Release
+// Titres donnés à la main, une ligne par épisode : « S00E01 : Titre », ou « M01 : Titre » pour un film (description d'une Release
 // du catalogue, ou fichier titres.txt dans le dossier de l'animé). Renvoie Map « saison x épisode » → titre.
 function parseTitleList(text) {
   const out = new Map();
-  for (const m of String(text || '').matchAll(/^[ \t]*[-*•]?[ \t]*S(\d{1,2})[ \t]*E(\d{1,4})[ \t]*[:\-–—][ \t]*(.+?)[ \t]*$/gim)) out.set(`${+m[1]}x${+m[2]}`, m[3]);
+  for (const m of String(text || '').matchAll(/^[ \t]*[-*•]?[ \t]*(?:S(\d{1,2})[ \t]*E(\d{1,4})|M(\d{1,2}))[ \t]*[:\-–—][ \t]*(.+?)[ \t\r]*$/gim)) out.set(m[3] ? `film${+m[3]}` : `${+m[1]}x${+m[2]}`, m[4]);
   return out;
 }
 function titleFor(list, file) {
   if (!list || !list.size) return '';
   const p = parseEpisodeName(file);
+  if (p.film) return list.get(`film${p.episode}`) || '';
   return (p.episode != null && list.get(`${p.season == null ? 1 : p.season}x${p.episode}`)) || '';
 }
 
 // Déduit saison / numéro d'épisode d'un nom de fichier.
 function parseEpisodeName(file) {
   const base = path.basename(file, path.extname(file));
+  const film = /^M(\d{1,2})$/i.exec(base.trim());
+  if (film) return { season: null, episode: +film[1], title: '', special: true, film: true };
   const special = /\b(?:ova|oav|ona|special|spécial|sp\d+|ncop|nced|creditless)\b/i.test(base);
   let s = base.replace(/\[[^\]]*\]/g, ' ').replace(/\((?:[^)]*(?:1080|720|480|2160|x26[45]|hevc|bluray|web|bits)[^)]*)\)/gi, ' ');
   s = s.replace(/\b(?:1080p|720p|480p|2160p|x26[45]|h\.?26[45]|hevc|av1|10.?bits?|aac(?:2\.0)?|flac|opus|ddp?5\.1)\b/gi, ' ');
@@ -100,6 +109,7 @@ async function listDir(dir) {
 
 // « Toaru_majutsu_no_index_s1_ep1_vostfr.mp4 » → « Toaru majutsu no index »
 function titleFromFile(file) {
+  if (parseEpisodeName(file).film) return ''; // « M01.mp4 » : un film de la série du dossier
   let s = path.basename(file, path.extname(file)).replace(/\[[^\]]*\]/g, ' ').replace(/[._]+/g, ' ');
   s = (' ' + s).split(/\s(?:-\s*)?(?:\d{1,2}x\d{1,3}\b|s\d{1,2}\s*-?\s*(?:e|ep|x)?\s*\d|saison\s*\d|season\s*\d|ep(?:isode|isodes)?\s*\.?\s*\d|épisode\s*\d|e\d{1,4}\b|\d{1,4}(?:v\d)?(?:\s|$)|-\s*\d)/i)[0];
   return cleanTitle(s).replace(/\s+-$/, '').trim();
@@ -130,7 +140,7 @@ async function scanAnimeFolder(folder) {
     const full = path.join(folder, e.name);
     if (e.isFile() && isVideo(e.name)) {
       const num = seasonNum(full);
-      put(num === 0 ? 'x:oav' : `s${num}`, seasonFromNum(num, folder), full);
+      put(num === FILMS ? 'x:films' : num === 0 ? 'x:oav' : `s${num}`, seasonFromNum(num, folder), full);
     } else if (e.isDirectory()) {
       const files = await videosIn(full, 2);
       if (!files.length) continue;
@@ -142,11 +152,12 @@ async function scanAnimeFolder(folder) {
     }
   }
   const list = [...seasons.values()].filter(s => s.files.length);
-  list.sort((a, b) => (a.special - b.special) || (a.num - b.num) || natural.compare(a.name, b.name));
+  list.sort(compareSeasons);
   return list.map(s => ({
     num: s.num,
     name: s.name,
     special: s.special,
+    film: s.film,
     folder: s.folder,
     episodes: orderEpisodes(s.files),
   }));
@@ -208,8 +219,7 @@ function seasonsFromLoose(files, folder) {
     if (!map.has(num)) map.set(num, []);
     map.get(num).push(f);
   }
-  return [...map.entries()].sort((a, b) => ((a[0] === 0) - (b[0] === 0)) || a[0] - b[0])
-    .map(([num, fs]) => ({ ...seasonFromNum(num, folder), episodes: orderEpisodes(fs) }));
+  return [...map.entries()].map(([num, fs]) => ({ ...seasonFromNum(num, folder), episodes: orderEpisodes(fs) })).sort(compareSeasons);
 }
 
 // Dossier choisi par l'utilisateur. On accepte :
@@ -297,4 +307,4 @@ function guessLang(tag) {
   return '';
 }
 
-module.exports = { parseTitleList, titleFor, OAV_NAME, seasonFromNum, seasonNum, VIDEO_EXT, isVideo, cleanTitle, titleFromFile, seasonFromFolder, parseEpisodeName, scanAnimeFolder, scanRoot, sidecarSubs, guessLang, orderEpisodes };
+module.exports = { parseTitleList, titleFor, OAV_NAME, FILMS, compareSeasons, seasonFromNum, seasonNum, VIDEO_EXT, isVideo, cleanTitle, titleFromFile, seasonFromFolder, parseEpisodeName, scanAnimeFolder, scanRoot, sidecarSubs, guessLang, orderEpisodes };

@@ -68,6 +68,7 @@ contextBridge.exposeInMainWorld('api', {
   onDownloadDone: fn => on('dl:done', fn),
   onCatalogInfo: fn => on('catalog:info', fn),
 
+  onRatings: fn => on('ratings', fn),
   onAnimeUpdated: fn => on('anime:updated', fn),
   onLibraryReplaced: fn => on('library:replaced', fn),
   onScanProgress: fn => on('scan:progress', fn),

@@ -122,6 +122,30 @@ t('saisons', () => {
     assert.strictEqual(newL[1].id, 'B');
   });
 
+  t('film M01 : catégorie « Films », titre de la Release', () => {
+    const f3 = [];
+    const [rel] = cat.parseReleases([{ name: 'Index', tag_name: 'i', body: '- S01E01 : Un\r\n- M01 : Le film\r\n', assets: ['M01.mp4', 'S00E01.mp4', 'S01E01.mp4'].map(name => ({ name, size: 1, browser_download_url: 'https://x/' + name })) }]);
+    assert.deepStrictEqual(rel.assets.map(a => a.title), ['Le film', undefined, 'Un']);
+    cat.mergeCatalog(f3, [rel], root);
+    assert.deepStrictEqual(f3[0].seasons.map(s => [s.name, s.special, s.episodes.length]), [['Saison 1', false, 1], ['Films', true, 1], ['OAV', true, 1]]);
+  });
+  mk('Films2/Index/M01.mp4'); mk('Films2/Index/S01E01.mp4'); mk('Films2/Index/S00E01.mp4');
+  const film = await ep.scanRoot(path.join(root, 'Films2'));
+  t('film M01 sur le disque : même animé', () => assert.deepStrictEqual(film.map(a => [path.basename(a.folder), a.seasons.map(s => s.name)]), [['Index', ['Saison 1', 'Films', 'OAV']]]));
+  t('épisodes AniList d\'une autre saison', () => {
+    const online = require('../src/online');
+    const info = { 1: { title: 'Unrest' }, 2: { title: 'The Right Seat of God' }, 3: { title: 'The Document of C' } };
+    assert.strictEqual(online.sameEpisodes(info, { 1: 'Academy City', 2: 'Innocentius', 3: 'Necessarius' }), false);
+    assert.strictEqual(online.sameEpisodes(info, { 1: 'Unrest', 2: 'Right Seat of God', 3: 'Document of C' }), true);
+  });
+  const ratings = require('../src/ratings');
+  const acc = { signedIn: true, supabase: { url: 'https://s/', anonKey: 'k', accessToken: 't' } };
+  ratings.setFetch(async () => ({ ok: true, json: async () => [{ media_id: 1, scored: 2, mean: 84.6 }, { media_id: 2, scored: 0, mean: null }] }));
+  const notes = await ratings.load(acc, [1, 2, 3]);
+  t('notes AniRate', () => assert.deepStrictEqual(notes, { 1: { score: 85, votes: 2 }, 2: { score: null, votes: 0 }, 3: { score: null, votes: 0 } }));
+  const none = await ratings.load({ signedIn: false }, [1]);
+  t('notes AniRate : sans compte', () => assert.strictEqual(none, null));
+
   // sous-titres
   t('srt', () => {
     const r = subs.parseSubtitle('1\r\n00:00:01,500 --> 00:00:03,000\r\nSalut <i>toi</i>\r\n\r\n2\r\n00:01:02,000 --> 00:01:04,250\r\n{\\an8}En haut\r\n', 'srt');

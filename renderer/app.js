@@ -1,7 +1,7 @@
 'use strict';
 /* global api, icon, esc, Player */
 
-const S = { animes: [], progress: {}, stats: { daily: {}, anime: {}, total: 0 }, lists: { mylist: [] }, settings: { roots: [], autoSkip: {} }, version: '', catalog: {}, downloads: { current: null, queue: [] } };
+const S = { animes: [], ratings: {}, progress: {}, stats: { daily: {}, anime: {}, total: 0 }, lists: { mylist: [] }, settings: { roots: [], autoSkip: {} }, version: '', catalog: {}, downloads: { current: null, queue: [] } };
 const LANG_FR = { fre: 'Français', fra: 'Français', fr: 'Français', eng: 'Anglais', en: 'Anglais', jpn: 'Japonais', ja: 'Japonais', spa: 'Espagnol', es: 'Espagnol', ger: 'Allemand', deu: 'Allemand', de: 'Allemand', ita: 'Italien', it: 'Italien', por: 'Portugais', pt: 'Portugais', kor: 'Coréen', ko: 'Coréen', chi: 'Chinois', zho: 'Chinois', zh: 'Chinois', rus: 'Russe', ru: 'Russe', ara: 'Arabe', ar: 'Arabe' };
 const SHORT_LANG = { fre: 'fr', fra: 'fr', eng: 'en', jpn: 'ja', spa: 'es', ger: 'de', deu: 'de', ita: 'it', por: 'pt', kor: 'ko', chi: 'zh', zho: 'zh', rus: 'ru', ara: 'ar' };
 const GENRES_FR = { Action: 'Action', Adventure: 'Aventure', Comedy: 'Comédie', Drama: 'Drame', Ecchi: 'Ecchi', Fantasy: 'Fantasy', Horror: 'Horreur', 'Mahou Shoujo': 'Magical girl', Mecha: 'Mecha', Music: 'Musique', Mystery: 'Mystère', Psychological: 'Psychologique', Romance: 'Romance', 'Sci-Fi': 'Science-fiction', 'Slice of Life': 'Tranche de vie', Sports: 'Sport', Supernatural: 'Surnaturel', Thriller: 'Thriller', Hentai: 'Hentai' };
@@ -57,7 +57,7 @@ function prevEpisode(epId) {
   const i = list.findIndex(x => x.ep.id === epId);
   return i > 0 ? list[i - 1] : null;
 }
-const epCode = (season, ep) => (season.special ? `${season.name} ${ep.number}` : `S${season.num} É${ep.number}`);
+const epCode = (season, ep) => (season.film ? `Film ${ep.number}` : season.special ? `${season.name} ${ep.number}` : `S${season.num} É${ep.number}`);
 const epTitle = ep => ep.relTitle || ep.metaTitle || ep.fileTitle || `Épisode ${ep.number}`;
 const prog = ep => S.progress[ep.id];
 const isWatched = ep => !!(prog(ep) && prog(ep).watched);
@@ -105,6 +105,9 @@ function playLabel(a) {
   return `Continuer ${epCode(n.season, n.ep)}`;
 }
 const inList = a => S.lists.mylist.includes(a.id);
+// Note : toujours la moyenne des membres d'AniRate (sur 100). 0 tant que personne n'a noté l'animé.
+const scoreOf = a => ((a.anilistId && S.ratings[a.anilistId]) || {}).score || 0;
+const scoreTag = a => (scoreOf(a) ? `<span class="score" title="Note des membres d'AniRate">${icon('star')}${(scoreOf(a) / 10).toFixed(1)}</span><span class="dot"></span>` : '');
 
 /* ------------------------------------------ Cartes ------------------------------------------ */
 function posterInner(a) {
@@ -129,7 +132,7 @@ function posterCard(a) {
     <div class="pcard-img" style="${bg(a.poster)}">${posterInner(a)}${badge}
       <div class="pcard-hover">
         <h4>${esc(a.title)}</h4>
-        <div class="meta">${esc([m && m.year, m && m.score ? '★ ' + (m.score / 10).toFixed(1) : '', animeMeta(a)].filter(Boolean).join(' · '))}</div>
+        <div class="meta">${esc([m && m.year, scoreOf(a) ? '★ ' + (scoreOf(a) / 10).toFixed(1) : '', animeMeta(a)].filter(Boolean).join(' · '))}</div>
         <p>${esc((m && m.synopsis) || '')}</p>
         <div class="acts"><button data-play-anime="${a.id}" title="${esc(playLabel(a))}">${icon('play')}</button><button data-toggle-list="${a.id}" title="${inList(a) ? 'Retirer de Ma liste' : 'Ajouter à Ma liste'}">${icon(inList(a) ? 'bookmarkFill' : 'bookmark')}</button><button data-anime-menu="${a.id}" title="Plus">${icon('more')}</button></div>
       </div>
@@ -256,7 +259,7 @@ function heroSlide(a, on) {
     ${a.banner ? `<div class="hero-bg" style="${bg(a.banner)}"></div>` : `<div class="hero-bg blur" style="${bg(a.poster)}"></div><div class="hero-poster-side" style="${bg(a.poster)}"></div>`}
     <div class="hero-content">
       <h1 class="hero-title">${esc(a.title)}</h1>
-      <div class="tags">${m.score ? `<span class="score">${icon('star')}${(m.score / 10).toFixed(1)}</span><span class="dot"></span>` : ''}${tags.join('<span class="dot"></span>')}${(m.genres || []).length ? `<span class="dot"></span>${esc(m.genres.slice(0, 3).map(genreFr).join(', '))}` : ''}</div>
+      <div class="tags">${scoreTag(a)}${tags.join('<span class="dot"></span>')}${(m.genres || []).length ? `<span class="dot"></span>${esc(m.genres.slice(0, 3).map(genreFr).join(', '))}` : ''}</div>
       <p class="hero-synopsis">${esc(m.synopsis || animeMeta(a))}</p>
       <div class="hero-actions">
         ${n ? `<button class="btn primary" data-play-anime="${a.id}">${icon('play')}${esc(playLabel(a))}</button>` : ''}
@@ -321,7 +324,7 @@ function sortAnimes(list, sort) {
   const l = list.slice();
   if (sort === 'az') l.sort((a, b) => a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' }));
   else if (sort === 'recent') l.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
-  else if (sort === 'score') l.sort((a, b) => ((b.meta && b.meta.score) || 0) - ((a.meta && a.meta.score) || 0));
+  else if (sort === 'score') l.sort((a, b) => scoreOf(b) - scoreOf(a));
   else if (sort === 'year') l.sort((a, b) => ((b.meta && b.meta.year) || 0) - ((a.meta && a.meta.year) || 0));
   else if (sort === 'watched') l.sort((a, b) => lastActivity(b) - lastActivity(a));
   return l;
@@ -381,7 +384,7 @@ function renderAnime() {
         <div class="series-info">
           <h1 class="series-title">${esc(a.title)}</h1>
           ${alt.length ? `<div class="series-alt">${esc(alt.join(' · '))}</div>` : ''}
-          <div class="tags">${m.score ? `<span class="score">${icon('star')}${(m.score / 10).toFixed(1)}</span><span class="dot"></span>` : ''}${tags.join('<span class="dot"></span>')}${tags.length ? '<span class="dot"></span>' : ''}<span>${esc(animeMeta(a))}</span>${w ? `<span class="dot"></span><span>${w === total ? 'Terminé' : `${w}/${total} vus`}</span>` : ''}</div>
+          <div class="tags">${scoreTag(a)}${tags.join('<span class="dot"></span>')}${tags.length ? '<span class="dot"></span>' : ''}<span>${esc(animeMeta(a))}</span>${w ? `<span class="dot"></span><span>${w === total ? 'Terminé' : `${w}/${total} vus`}</span>` : ''}</div>
           ${(m.genres || []).length ? `<div class="genres">${m.genres.map(g => `<span class="genre">${esc(genreFr(g))}</span>`).join('')}</div>` : ''}
           ${m.synopsis ? `<p class="synopsis" id="synopsis">${esc(m.synopsis)}</p><button class="more-link" id="moreSyn">Plus de détails</button>` : (a.meta ? '' : `<p class="note">${!S.settings.onlineMeta ? 'Récupération des fiches désactivée dans les réglages. ' : a.manualMatch && !a.anilistId ? '' : a.metaError ? `Pas de fiche : ${esc(a.metaError)}. ` : a.metaTried ? 'Pas de fiche trouvée pour ce dossier. ' : 'Recherche de la fiche…  '}${S.settings.onlineMeta ? `<span class="link" data-action="retry-meta" data-id="${a.id}">Réessayer</span>` : ''}</p>`)}
           ${a.meta && a.metaError ? `<p class="note">${esc(a.metaError)} · <span class="link" data-action="retry-meta" data-id="${a.id}">Réessayer</span></p>` : ''}
@@ -1023,6 +1026,7 @@ const App = {
     if (route.name === 'anime' && route.id !== a.id) return;
     softRender();
   });
+  api.onRatings(r => { S.ratings = r; softRender(); });
   api.onLibraryReplaced(list => { S.animes = list; softRender(); });
   // téléchargements : pourcentage mis à jour sur place, nouvelle page quand la file change
   let dlKey = '';

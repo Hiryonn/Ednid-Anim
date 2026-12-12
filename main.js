@@ -14,6 +14,7 @@ const online = require('./src/online');
 const translate = require('./src/translate');
 const frtitles = require('./src/frtitles');
 const catalog = require('./src/catalog'); // épisodes à télécharger (Releases GitHub, une par animé)
+const ratings = require('./src/ratings'); // notes : celles d'AniRate
 
 // Pistes audio multiples (VO / VF) dans les .mkv, et HEVC quand la carte graphique le permet
 app.commandLine.appendSwitch('enable-blink-features', 'AudioVideoTracks');
@@ -45,9 +46,10 @@ const store = {
     catalogRepo: catalog.DEFAULT_REPO, downloadDir: null,
   },
   catalog: { repo: '', fetchedAt: 0, releases: [], error: null },
+  ratings: {}, // notes AniRate par id AniList : { score (sur 100), votes }
   translations: {}, // titres français (Wikidata) et résumés traduits, par id AniList
 };
-const FILES = { library: 'library.json', progress: 'progress.json', stats: 'stats.json', lists: 'lists.json', settings: 'settings.json', catalog: 'catalog.json', translations: 'translations.json' };
+const FILES = { library: 'library.json', progress: 'progress.json', stats: 'stats.json', lists: 'lists.json', settings: 'settings.json', catalog: 'catalog.json', translations: 'translations.json', ratings: 'ratings.json' };
 
 /* --------------------------------- Stockage --------------------------------- */
 function loadAll() {
@@ -203,10 +205,10 @@ function buildAnime(found, old, remote = new Map(), localSet = null) {
   let localTitles = null;
   try { localTitles = episodes.parseTitleList(fs.readFileSync(path.join(found.folder, 'titres.txt'), 'utf8')); } catch { /* pas de fichier */ }
   const seasons = found.seasons.map(s => {
-    const key = s.special ? 'x:' + path.basename(s.folder).toLowerCase() : 's' + s.num;
+    const key = s.film ? 'x:films' : s.special ? 'x:' + path.basename(s.folder).toLowerCase() : 's' + s.num;
     const os = oldSeasons.get(key);
     return {
-      key, num: s.num, name: s.name, special: s.special,
+      key, num: s.num, name: s.name, special: s.special, film: !!s.film,
       anilist: os ? os.anilist : null,
       episodes: s.episodes.map(e => {
         const eid = hashId(e.path);
@@ -290,14 +292,18 @@ async function scanAll() {
 }
 
 /* ------------------------- Travail de fond : fiches + analyses ------------------------- */
+// Un scan remplace tous les objets de la bibliothèque : s'il arrive pendant ce travail, on s'arrête et on
+// recommence sur les nouveaux objets (sinon les fiches trouvées ne seraient jamais enregistrées).
 let bgRunning = false;
+let bgAgain = false;
 async function backgroundWork() {
-  if (bgRunning) return;
+  if (bgRunning) { bgAgain = true; return; }
   bgRunning = true;
   try {
     // 1. fiches AniList manquantes
     if (store.settings.onlineMeta) {
       for (const a of animes().slice()) {
+        if (bgAgain) return;
         if (a.meta || (a.metaRetryAt && Date.now() < a.metaRetryAt) || (a.manualMatch && !a.anilistId)) continue;
         await fetchMeta(a).catch(err => {
           a.metaError = err.message;
@@ -309,6 +315,7 @@ async function backgroundWork() {
       }
       // fiches faites par une ancienne version : refaites une fois (saisons, titres en français)
       for (const a of animes().slice()) {
+        if (bgAgain) return;
         if (!a.anilistId || (a.metaV || 0) >= META_V || (a.metaRetryAt && Date.now() < a.metaRetryAt)) continue;
         try { await applyMeta(a, await online.byId(a.anilistId)); }
         catch (err) { a.metaRetryAt = Date.now() + 10 * 60e3; logLine(`AniList « ${a.title} » : ${err.message}`); continue; }
@@ -317,7 +324,9 @@ async function backgroundWork() {
       }
     }
     // 2. analyse des épisodes (durée, chapitres, pistes)
+    refreshRatings();
     for (const a of animes().slice()) {
+      if (bgAgain) return;
       let changed = false;
       for (const s of a.seasons) for (const e of s.episodes) {
         const before = e.probe;
@@ -326,11 +335,33 @@ async function backgroundWork() {
       }
       if (changed) { save('library'); send('anime:updated', a); }
     }
-  } finally { bgRunning = false; }
+  } finally {
+    bgRunning = false;
+    if (bgAgain) { bgAgain = false; backgroundWork(); }
+  }
 }
 
-// 2 : fiche principale = saison 1, titres d'épisodes en français. Les fiches plus anciennes sont refaites une fois.
-const META_V = 2;
+// Notes d'AniRate : au démarrage, au retour sur la fenêtre (on vient peut-être de noter) et toutes les 10 min
+let ratingsJob = null;
+let ratingsAt = 0;
+function refreshRatings(minAge = 0) {
+  if (ratingsJob || Date.now() - ratingsAt < minAge) return ratingsJob;
+  ratingsAt = Date.now();
+  ratingsJob = (async () => {
+    const ids = animes().map(a => a.anilistId).filter(Boolean);
+    const r = ids.length ? await ratings.load(await ednidLink.getAccount(), ids) : null;
+    if (!r) return; // pas connecté ou hors ligne : dernières notes connues
+    const next = { ...store.ratings, ...r };
+    if (JSON.stringify(next) === JSON.stringify(store.ratings)) return;
+    store.ratings = next;
+    save('ratings');
+    send('ratings', next);
+  })().catch(err => logLine(`Notes AniRate : ${err.message}`)).finally(() => { ratingsJob = null; });
+  return ratingsJob;
+}
+
+// 2 : fiche principale = saison 1, titres d'épisodes en français ; 3 : miniatures d'une autre saison écartées. Les fiches plus anciennes sont refaites une fois.
+const META_V = 3;
 async function applyMeta(a, media) {
   // plusieurs saisons dans le dossier : la fiche principale est celle de la saison 1, même si la recherche
   // (ou un choix à la main) est tombée sur une saison suivante
@@ -365,6 +396,7 @@ async function applyMeta(a, media) {
     if (sm && sm.idMal) {
       try {
         const k = await online.kitsuTitles(sm.idMal);
+        if (!online.sameEpisodes(info, k)) info = {};
         for (const n of Object.keys(k)) info[n] = { ...(info[n] || { thumbnail: null }), title: k[n] };
       } catch (err) { logLine(`Kitsu « ${a.title} » saison ${s.num} : ${err.message}`); }
     }
@@ -695,7 +727,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 
 function registerIpc() {
   ipcMain.handle('state:get', () => ({
-    animes: animes(), progress: store.progress, stats: store.stats, lists: store.lists, settings: store.settings,
+    animes: animes(), progress: store.progress, stats: store.stats, lists: store.lists, settings: store.settings, ratings: store.ratings,
     version: app.getVersion(), catalog: catalogInfo(), downloads: dlState(),
   }));
 
@@ -961,6 +993,7 @@ function createWindow() {
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
+  win.on('focus', () => refreshRatings(60e3));
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\/(?:anilist\.co|myanimelist\.net)\//.test(url)) shell.openExternal(url);
@@ -983,6 +1016,8 @@ app.whenReady().then(async () => {
   if (process.platform === 'win32') app.setAppUserModelId('com.ednidfactory.anime');
   online.setFetch((...a) => net.fetch(...a), typeof fetch === 'function' ? (...a) => fetch(...a) : null);
   translate.setFetch((...a) => net.fetch(...a));
+  ratings.setFetch((...a) => net.fetch(...a));
+  setInterval(() => refreshRatings(), 10 * 60e3);
   frtitles.setFetch((...a) => net.fetch(...a));
   DATA_DIR = path.join(app.getPath('userData'), 'data');
   IMG_DIR = path.join(DATA_DIR, 'images');

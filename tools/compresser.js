@@ -169,7 +169,7 @@ const ask = q => new Promise(r => { const rl = readline.createInterface({ input:
   for (const f of files) { const s = episodes.seasonNum(f); /* S00Exx (OAV) garde son 0 */ if (!bySeason.has(s)) bySeason.set(s, []); bySeason.get(s).push(f); }
   const plan = [];
   for (const [s, list] of [...bySeason].sort((a, b) => a[0] - b[0])) {
-    for (const e of episodes.orderEpisodes(list)) plan.push({ src: e.path, name: `S${String(s).padStart(2, '0')}E${String(e.episode).padStart(2, '0')}.mp4` });
+    for (const e of episodes.orderEpisodes(list)) plan.push({ src: e.path, name: s === episodes.FILMS ? `M${String(e.episode).padStart(2, '0')}.mp4` : `S${String(s).padStart(2, '0')}E${String(e.episode).padStart(2, '0')}.mp4` });
   }
   console.log(`\n${plan.length} épisode(s) dans « ${dir} »\n`);
   for (const p of plan) console.log(`  ${p.name}  ←  ${path.basename(p.src)}  (${mo(fs.statSync(p.src).size)})`);
