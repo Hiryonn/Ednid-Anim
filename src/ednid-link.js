@@ -21,6 +21,8 @@
 // Le compte n'est donné qu'aux logiciels lancés par le launcher (variable EDNID_LAUNCHER_KEY).
 // Ne garde jamais le jeton : redemande getAccount() quand il expire (il est renouvelé par le launcher).
 // Sans launcher, tout renvoie null / ne fait rien, sans jamais lever d'erreur.
+// Source unique : ednid-factory/sdk. Ne modifie pas les copies dans les logiciels :
+// corrige ici puis lance « npm run sdk » dans ednid-factory (voir sdk/README.md).
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -197,12 +199,14 @@ function resumeToken(argv = process.argv) {
 }
 
 /* ------------------------------ Compteurs ------------------------------ */
-// Les compteurs alimentent les succès Ednid (voir le README du launcher pour les noms connus)
+// Les compteurs alimentent les succès Ednid, les défis de la saison et le récap « Ednid Wrapped »
+// (voir le README du launcher pour les noms connus). options.item : ce qui est compté
+// (« Titre — Artiste », « Frieren »…) pour les tops de l'année du Wrapped.
 function addStat(key, amount, options = {}) {
-  return post('/v1/stat', { key, add: amount, ...(options.app ? { app: options.app } : {}) });
+  return post('/v1/stat', { key, add: amount, ...(options.item ? { item: String(options.item) } : {}), ...(options.app ? { app: options.app } : {}) });
 }
 function setStat(key, value, options = {}) {
-  return post('/v1/stat', { key, set: value, ...(options.app ? { app: options.app } : {}) });
+  return post('/v1/stat', { key, set: value, ...(options.item ? { item: String(options.item) } : {}), ...(options.app ? { app: options.app } : {}) });
 }
 
 /* ------------------------------ Electron ------------------------------ */
@@ -210,6 +214,7 @@ function setStat(key, value, options = {}) {
 // nativeImage (facultatif) : permet d'envoyer une image de « Reprendre » par son chemin (imagePath),
 // réduite à 256 px en JPEG.
 // Renvoie { handleArgv(argv) } : à appeler dans app.on('second-instance', (_e, argv) => …).
+// « Rejoindre » chez un ami : au démarrage invoke('ednid:take-join'), déjà ouvert : événement 'ednid:join'.
 function imageFromPath(nativeImage, file) {
   try {
     if (!nativeImage || !file || !fs.existsSync(file)) return '';
@@ -227,7 +232,7 @@ function imageFromPath(nativeImage, file) {
 function bindElectron({ ipcMain, getWindow, nativeImage, app: appId }) {
   const opt = appId ? { app: appId } : {};
   let pendingResume = resumeToken(process.argv);
-  let pendingJoin = joinSecret(process.argv); // « Rejoindre » / « Regarder avec » cliqué chez un ami
+  let pendingJoin = joinSecret(process.argv); // « Rejoindre », « Écouter avec », « Regarder avec »… cliqué chez un ami
   const send = (ch, data) => {
     const w = getWindow && getWindow();
     if (w && !w.isDestroyed()) w.webContents.send(ch, data);
@@ -241,7 +246,7 @@ function bindElectron({ ipcMain, getWindow, nativeImage, app: appId }) {
     if (!rest.image && imagePath) rest.image = imageFromPath(nativeImage, imagePath);
     return setResume(rest, opt);
   });
-  ipcMain.handle('ednid:stat', (_e, key, amount) => addStat(key, amount, opt));
+  ipcMain.handle('ednid:stat', (_e, key, amount, item) => addStat(key, amount, item ? { ...opt, item } : opt));
   ipcMain.handle('ednid:achievement', (_e, a) => unlockAchievement(a, opt));
   ipcMain.handle('ednid:take-join', () => {
     const s = pendingJoin;
