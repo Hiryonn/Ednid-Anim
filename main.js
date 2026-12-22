@@ -26,7 +26,9 @@ const LEGACY_NAME = 'Ednid Anime';
 const legacyUserData = path.join(app.getPath('appData'), LEGACY_NAME);
 if (fs.existsSync(legacyUserData)) app.setPath('userData', legacyUserData);
 const legacyDocs = path.join(app.getPath('documents'), LEGACY_NAME);
-const docsDir = () => (fs.existsSync(legacyDocs) ? legacyDocs : path.join(app.getPath('documents'), 'AniWatch'));
+// Mac : dossier Vidéos plutôt que Documents, qu'iCloud peut envoyer en ligne
+const docsDir = () => (process.platform === 'darwin' ? path.join(app.getPath('videos'), 'AniWatch')
+  : fs.existsSync(legacyDocs) ? legacyDocs : path.join(app.getPath('documents'), 'AniWatch'));
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'media',
@@ -1044,8 +1046,7 @@ app.whenReady().then(async () => {
       }
     } catch (err) { console.error('Scan :', err); }
   });
-  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
 app.on('before-quit', flushAll);
-app.on('window-all-closed', () => { flushAll(); if (process.platform !== 'darwin') app.quit(); });
+app.on('window-all-closed', () => { flushAll(); app.quit(); });

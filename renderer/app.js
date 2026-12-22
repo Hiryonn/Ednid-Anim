@@ -638,7 +638,7 @@ function episodeMenu(epId, x, y) {
     { label: w ? 'Marquer comme non vu' : 'Marquer comme vu', icon: w ? 'eyeOff' : 'check', run: () => markEps([epId], !w) },
     { label: "Marquer comme vus jusqu'ici", icon: 'check', run: () => markEps(list.slice(0, idx + 1).map(z => z.ep.id), true) },
     ...(isLocal(ep) ? [
-      { label: "Afficher dans l'explorateur", icon: 'folder', run: () => api.revealEpisode(epId) },
+      { label: /Mac/.test(navigator.userAgent) ? 'Afficher dans le Finder' : "Afficher dans l'explorateur", icon: 'folder', run: () => api.revealEpisode(epId) },
       { label: 'Supprimer du PC', icon: 'trash', run: () => confirmDelete([ep]) },
     ] : []),
   ]);
@@ -935,7 +935,7 @@ document.addEventListener('keydown', e => {
       if (mb) { mb.close(); return; }
       if (!$('#ctxMenu').classList.contains('hidden')) { $('#ctxMenu').classList.add('hidden'); return; }
       if (route.name !== 'home') goBack();
-    } else if ((e.key === '/' || (e.ctrlKey && e.key.toLowerCase() === 'f')) && !e.target.closest('input')) { e.preventDefault(); $('#searchInput').focus(); }
+    } else if ((e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f')) && !e.target.closest('input')) { e.preventDefault(); $('#searchInput').focus(); }
     else if (e.key === 'Backspace' && e.altKey) goBack();
   }
 });

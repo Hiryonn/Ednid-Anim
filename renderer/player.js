@@ -588,7 +588,7 @@ const Player = {
       const hasOp = this.skips.some(s => s.type === 'op' && s.source !== 'manuel');
       h += `<button class="opt" data-markop="1">${ck(false)}<span>L'opening commence maintenant</span><small>${hasOp ? 'déjà connu' : 'pour cet animé'}</small></button>`;
       if (this.ctx && this.ctx.anime.skip) h += `<button class="opt" data-markop="0">${ck(false)}<span>Oublier l'opening noté à la main</span></button>`;
-      h += `<button class="opt" data-reveal="1">${ck(false)}Afficher le fichier dans l'explorateur</button>`;
+      h += `<button class="opt" data-reveal="1">${ck(false)}Afficher le fichier dans ${/Mac/.test(navigator.userAgent) ? 'le Finder' : "l'explorateur"}</button>`;
     }
     m.innerHTML = h;
     m.onclick = e => {
