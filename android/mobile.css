@@ -1,0 +1,119 @@
+/* AniWatch sur téléphone */
+@media (max-width: 760px), (max-height: 500px) {
+  :root { --pad: 16px; }
+  /* Barre du haut : logo, recherche, réglages. Les onglets passent en bas, sous le pouce. */
+  .topbar { height: 56px; gap: 10px; padding: 0 8px 0 12px; }
+  .brand-name { display: none; }
+  .top-right { flex: 1; margin: 0; gap: 4px; min-width: 0; }
+  .search { flex: 1; width: auto; min-width: 0; height: 40px; }
+  .search input { min-width: 0; width: 100%; font-size: 16px; }
+  .ednid-account { padding: 0; }
+  .ednid-account > :not(.ednid-avatar) { display: none; }
+  .icon-btn { width: 42px; height: 42px; flex: none; }
+  .nav { position: fixed; inset: auto 0 0 0; height: 60px; z-index: 60; background: var(--bg2); border-top: 1px solid var(--line); }
+  .nav-link { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0; font-size: 11px; color: var(--muted); }
+  .nav-link svg { width: 23px; height: 23px; }
+  .nav-link:hover { background: none; color: var(--muted); }
+  .nav-link.active, html[data-theme="light"] .nav-link.active { background: none; color: var(--accent); }
+  .nav-link.active::after { display: none; }
+  .view { inset: 56px 0 60px 0; }
+  .view.no-top { inset: 0 0 60px 0; }
+  body.playing .nav { display: none; }
+  .dl-bar { left: 12px; right: 12px; bottom: 72px; }
+  .toast { bottom: 76px; width: max-content; max-width: calc(100vw - 32px); text-align: center; }
+
+  /* Pas de survol au doigt : la carte s'ouvre du premier coup */
+  .pcard-hover, .ecard-img .play-ov, .row-arrow, .hero-arrow { display: none; }
+
+  .hero { height: 440px; min-height: 0; }
+  .hero-content { width: auto; right: var(--pad); bottom: 62px; }
+  .hero-title { font-size: 28px; }
+  .hero-synopsis { font-size: 14px; -webkit-line-clamp: 3; margin-bottom: 16px; }
+  .hero::after, .hero-slide::after { background: linear-gradient(0deg, #000 0%, rgba(0,0,0,.75) 45%, rgba(0,0,0,.15) 100%); }
+  .hero-poster-side { right: 50%; top: 14px; transform: translateX(50%); height: 200px; }
+  .hero-actions, .series-actions { flex-wrap: wrap; }
+  .hero-dots { bottom: 44px; }
+  .row { margin: 20px 0 4px; }
+  .row-title { font-size: 18px; }
+  .row-head { flex-wrap: wrap; gap: 2px 12px; }
+  .row-scroll { gap: 12px; padding-bottom: 10px; }
+  .row-scroll .pcard { width: 126px; }
+  .row-scroll .ecard { width: 230px; }
+  .pcard-title { font-size: 13px; margin-top: 7px; }
+
+  .page { padding: 18px var(--pad) 40px; }
+  .page-title { font-size: 24px; }
+  .page-sub { margin-bottom: 16px; font-size: 14px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 18px 12px; }
+  .grid-ep { grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 18px 12px; }
+  .toolbar { gap: 10px; margin-bottom: 18px; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 calc(var(--pad) * -1); padding: 0 var(--pad); scrollbar-width: none; max-width: 100vw; }
+  .chip { flex: none; height: 36px; border-radius: 18px; }
+  .tabs { overflow-x: auto; scrollbar-width: none; }
+  .tab { flex: none; padding: 12px; }
+
+  /* Page d'un animé */
+  .series-hero { min-height: 0; }
+  .series-hero::after { background: linear-gradient(0deg, #000 0%, rgba(0,0,0,.72) 60%, rgba(0,0,0,.35) 100%); }
+  .series-inner { flex-direction: column; align-items: flex-start; gap: 16px; padding: 26px var(--pad) 16px; }
+  .series-poster { width: 128px; }
+  .series-info { width: 100%; }
+  .series-title { font-size: 25px; }
+  .season-bar .spacer { display: none; }
+
+  .empty h1 { font-size: 25px; }
+  .empty p { font-size: 15px; }
+  .empty { padding: 24px 16px; }
+  .tree { max-width: 100%; overflow-x: auto; font-size: 12.5px; }
+
+  .stat-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stat-card { padding: 14px; }
+  .stat-card .v { font-size: 24px; }
+  .stat-cols { grid-template-columns: minmax(0, 1fr); }
+  .bars { gap: 2px; }
+  .bar:nth-child(even) span { display: none; }
+
+  .set-group { padding: 4px 14px; }
+  .set-group > div[style*="flex"] { flex-wrap: wrap; }
+  .set-row { flex-wrap: wrap; gap: 10px 14px; }
+  .set-row .lbl { flex: 1 1 200px; min-width: 0; }
+  .set-row > div[style*="flex"] { flex: 1 1 100%; min-width: 0; }
+  .set-row .field { min-width: 0; flex: 1; font-size: 16px; }
+  /* Tenir la touche appuyée, glisser-déposer, raccourcis clavier : pas sur téléphone */
+  .set-group:has(> .shortcuts) { display: none; }
+
+  .modal, .modal[style] { width: calc(100vw - 24px) !important; max-width: none; max-height: calc(100% - 32px); }
+  .modal-foot { flex-wrap: wrap; }
+  .form-row { flex-wrap: wrap; }
+  .form-row label { width: 100%; }
+  .field { font-size: 16px; }
+  .poster-pick { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+  .ctx { left: 0 !important; right: 0; top: auto !important; bottom: 0; padding: 10px 0 14px; border-radius: 14px 14px 0 0; box-shadow: 0 0 0 100vmax rgba(0,0,0,.5); max-height: 80%; overflow-y: auto; }
+  .ctx button { padding: 14px 20px; font-size: 15.5px; }
+
+  /* Lecteur : commandes au doigt, le son se règle avec les touches du téléphone */
+  .p-volume { display: none; }
+  .p-top { padding: 10px 10px 40px; }
+  .p-titles { min-width: 0; }
+  .p-anime, .p-ep { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .p-anime { font-size: 16px; }
+  .p-ep { font-size: 13px; }
+  .p-bottom { padding: 40px 12px 8px; }
+  .p-controls { gap: 0; }
+  .p-time { font-size: 12.5px; margin-left: 4px; white-space: nowrap; }
+  .p-progress { height: 34px; margin-bottom: 0; touch-action: none; }
+  .p-track { height: 5px; }
+  .p-knob { transform: translate(-50%, -50%) scale(1); }
+  .p-progress:not(.drag) .p-hover { opacity: 0; }
+  .p-menu { right: 8px; left: auto; bottom: 8px; width: min(340px, calc(100vw - 16px)); max-height: calc(100% - 16px); }
+  .p-menu .opt { padding: 13px 18px; }
+  .p-menu .seg button { padding: 9px 13px; }
+  .skip-btn, .skip-toast, .next-card { right: 14px; bottom: 104px; }
+  .next-card { width: min(400px, calc(100vw - 28px)); }
+  .next-thumb { width: 128px; }
+  .player-msg { width: calc(100vw - 40px); }
+}
+@media (max-width: 420px) {
+  .p-btn { width: 40px; }
+}
+.p-menu [data-reveal] { display: none; }

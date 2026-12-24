@@ -1,0 +1,1 @@
+{ "package": "com.ednidfactory.aniwatch", "nom": "AniWatch", "fond": "#141414", "barre": "body", "adresses": ["media"], "ouvriers": ["src/mkv-worker.js"] }
