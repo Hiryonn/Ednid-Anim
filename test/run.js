@@ -141,6 +141,7 @@ t('saisons', () => {
   t('titres français officiels', () => {
     const { titreFr, TITRES } = require('../src/titres-episodes');
     assert.strictEqual(TITRES[104463].length, 12);
+    assert.deepStrictEqual([titreFr(186742, 1), titreFr(186742, 10), titreFr(186742, 11)], ['Item', 'Kaede Ibotanokikôji', '']);
     assert.strictEqual(titreFr(104463, 2), 'Necromancer');
     assert.strictEqual(titreFr(104463, 12), 'Ce qui doit être protégé');
     assert.deepStrictEqual([titreFr(104463, 13), titreFr(104463, 0), titreFr(1, 1), titreFr(null, 1)], ['', '', '', '']);

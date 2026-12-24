@@ -39,7 +39,7 @@ Animés/
 **Fiches (AniList)**
 - Affiche, bannière, résumé, genres, studio, titres japonais et anglais, téléchargés automatiquement d'après le nom du dossier.
 - Titres et miniatures des épisodes quand AniList les connaît. Sinon, une image est tirée de l'épisode.
-- Titres d'épisodes français officiels pour les animés de `src/titres-episodes.js` (A Certain Scientific Accelerator) ; traduits de l'anglais pour les autres. Pour les choisir soi-même : un fichier `titres.txt` dans le dossier de l'animé, une ligne par épisode (`S01E01 : Titre`).
+- Titres d'épisodes français officiels pour les animés de `src/titres-episodes.js` (A Certain Scientific Accelerator, A Certain Dark Item) ; traduits de l'anglais pour les autres. Pour les choisir soi-même : un fichier `titres.txt` dans le dossier de l'animé, une ligne par épisode (`S01E01 : Titre`).
 - Mauvaise fiche : bouton ⋯ → *Corriger la fiche* pour choisir le bon animé. On peut aussi choisir sa propre affiche ou bannière, ou renommer.
 - Les saisons 2, 3… sont retrouvées en suivant les « suites » sur AniList.
 - La note affichée est toujours celle des membres d'AniRate (rien tant que personne n'a noté) ; il faut ouvrir AniWatch depuis le launcher, connecté à son compte.

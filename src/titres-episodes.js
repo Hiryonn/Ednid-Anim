@@ -16,6 +16,19 @@ const TITRES = {
     'Perfect golem – L\'être parfait',
     'Ce qui doit être protégé',
   ],
+  // A Certain Dark Item (source : Crunchyroll ; l'épisode 11, diffusé le 25 décembre 2026, n'avait pas encore de titre)
+  186742: [
+    'Item',
+    'La nouvelle recrue Saiai Kinuhata',
+    'La cinquième, Chôbi Hanano',
+    'Liquid Shadow, Mitori Kôzaku',
+    'Mission d\'infiltration',
+    'Le Colisée',
+    'Item VS Item',
+    'Stratégie',
+    'Sauvetage',
+    'Kaede Ibotanokikôji',
+  ],
 };
 
 // Titre de l'épisode `number`, ou '' si la saison n'est pas dans la liste (ou n'a pas cet épisode).
