@@ -117,3 +117,5 @@
   .p-btn { width: 40px; }
 }
 .p-menu [data-reveal] { display: none; }
+/* Les téléchargements restent dans le logiciel : les dossiers choisis sont en lecture seule */
+.set-row [data-action="dl-dir"] { display: none; }
