@@ -138,6 +138,13 @@ t('saisons', () => {
     assert.strictEqual(online.sameEpisodes(info, { 1: 'Academy City', 2: 'Innocentius', 3: 'Necessarius' }), false);
     assert.strictEqual(online.sameEpisodes(info, { 1: 'Unrest', 2: 'Right Seat of God', 3: 'Document of C' }), true);
   });
+  t('titres français officiels', () => {
+    const { titreFr, TITRES } = require('../src/titres-episodes');
+    assert.strictEqual(TITRES[104463].length, 12);
+    assert.strictEqual(titreFr(104463, 2), 'Necromancer');
+    assert.strictEqual(titreFr(104463, 12), 'Ce qui doit être protégé');
+    assert.deepStrictEqual([titreFr(104463, 13), titreFr(104463, 0), titreFr(1, 1), titreFr(null, 1)], ['', '', '', '']);
+  });
   const ratings = require('../src/ratings');
   const acc = { signedIn: true, supabase: { url: 'https://s/', anonKey: 'k', accessToken: 't' } };
   ratings.setFetch(async () => ({ ok: true, json: async () => [{ media_id: 1, scored: 2, mean: 84.6 }, { media_id: 2, scored: 0, mean: null }] }));

@@ -13,6 +13,7 @@ const subs = require('./src/subs');
 const online = require('./src/online');
 const translate = require('./src/translate');
 const frtitles = require('./src/frtitles');
+const { titreFr } = require('./src/titres-episodes'); // titres d'épisodes français officiels
 const catalog = require('./src/catalog'); // épisodes à télécharger (Releases GitHub, une par animé)
 const ratings = require('./src/ratings'); // notes : celles d'AniRate
 
@@ -222,7 +223,7 @@ function buildAnime(found, old, remote = new Map(), localSet = null) {
           remote: remote.get(key) || null, // { url, size } : téléchargeable depuis le catalogue
           duration: prev ? prev.duration : 0, probe: prev ? prev.probe : null,
           thumb: prev ? prev.thumb : null, thumbSource: prev ? prev.thumbSource : null,
-          metaTitle: prev ? prev.metaTitle : undefined,
+          metaTitle: (!s.special && os && os.anilist && titreFr(os.anilist.id, e.episode)) || (prev ? prev.metaTitle : undefined),
           relTitle: episodes.titleFor(localTitles, e.path) || (remote.get(key) || {}).title || (prev ? prev.relTitle : undefined) || undefined,
           addedAt: prev ? prev.addedAt : Date.now(),
         };
@@ -435,7 +436,7 @@ async function frenchify(a) {
 // Titres d'épisodes en français : AniList ne les donne qu'en anglais. Une seule traduction par saison,
 // gardée dans translations.json ; en cas d'échec on garde l'anglais.
 async function episodeTitlesFr(s, info) {
-  const nums = Object.keys(info).map(Number).filter(n => info[n].title).sort((x, y) => x - y);
+  const nums = Object.keys(info).map(Number).filter(n => info[n].title && !titreFr(s.anilist && s.anilist.id, n)).sort((x, y) => x - y);
   if (!s.anilist || !nums.length) return {};
   const text = nums.map(n => `${n}. ${info[n].title}`).join('\n');
   const out = {};
@@ -457,7 +458,9 @@ async function applySeasonEpisodes(a, s) {
   for (const e of s.episodes) {
     const n = info[e.number] ? e.number : e.number - offset;
     const i = info[n];
-    if (i && i.title) e.metaTitle = fr[n] || i.title;
+    const officiel = titreFr(s.anilist && s.anilist.id, e.number);
+    if (officiel) e.metaTitle = officiel;
+    else if (i && i.title) e.metaTitle = fr[n] || i.title;
     else delete e.metaTitle; // pas de titre pour cet épisode sur la fiche : on n'en garde pas un ancien (fiche d'une autre saison)
     if (!(i && i.thumbnail) && e.thumbSource === 'anilist') { e.thumb = null; e.thumbSource = null; } // miniature d'une autre saison
     if (i && i.thumbnail && (!e.thumb || e.thumbSource === 'frame')) {
